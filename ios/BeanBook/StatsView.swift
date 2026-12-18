@@ -88,10 +88,9 @@ struct StatsView: View {
             runDebugBottomScrollIfNeeded(proxy)
         }) {
             VStack(alignment: .leading, spacing: 15) {
-                header
+                HStack { header; Spacer(); RoundIconButton(systemName: "slider.horizontal.3", accessibilityLabel: "设置与数据", action: onOpenSettings) }
                 chips
                 hero
-                SectionHeading(title: "冲煮节奏", overline: "BREW RHYTHM")
                 activity
                 SectionHeading(title: "风味指纹", overline: "TASTE PROFILE")
                 flavorCard
@@ -112,75 +111,47 @@ struct StatsView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Overline(text: "YOUR COFFEE DATA")
-            Text("统计")
-                .font(.display(34))
+            Text("冲煮统计")
+                .font(.display(29))
                 .foregroundStyle(C.ink)
-            Text("把每一杯，慢慢变成自己的口味地图。")
-                .font(.system(size: 13))
-                .foregroundStyle(C.muted)
         }
     }
 
     private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(StatRange.allCases) { item in
-                    SelectableChip(title: item.label, selected: range == item) {
-                        range = item
-                    }
-                }
+        Picker("统计范围", selection: $range) {
+            ForEach(StatRange.allCases) { item in
+                Text(item.label).tag(item)
             }
-        }
+        }.pickerStyle(.segmented)
     }
 
     private var hero: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Overline(text: "TOTAL BREWS · \(range.label)", color: C.lime)
-                Spacer()
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                VStack(alignment:.leading,spacing:6) {
+                    Text("\(range.label) · 冲煮").font(.system(size:13)).foregroundStyle(C.inkSoft)
+                    Text("\(scoped.count) 杯").font(.mono(42,weight:.semibold)).tracking(-1.2)
+                        .foregroundStyle(C.ink).lineLimit(1).minimumScaleFactor(0.55).contentTransition(.numericText())
+                    let delta = scoped.count - (previousCount ?? 0)
+                    let change = delta == 0 ? "持平" : "\(delta > 0 ? "+" : "")\(delta) 杯"
+                    Text(previousCount == nil ? "全部记录" : "较上期  \(change)").font(.mono(12)).foregroundStyle(C.forest)
+                }.frame(maxWidth:.infinity,alignment:.leading)
                 ZStack {
-                    Circle().fill(.white.opacity(0.08)).frame(width: 44, height: 44)
-                    Image(systemName: "cup.and.saucer")
-                        .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(C.lime)
-                }
-            }
-            HStack(alignment: .bottom, spacing: 5) {
-                Text("\(scoped.count)")
-                    .font(.mono(54, weight: .medium))
-                    .foregroundStyle(.white)
-                Text("杯")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .padding(.bottom, 12)
-                Spacer()
-                let deltaText: String = {
-                    guard let previous = previousCount else { return "本机记录" }
-                    let delta = scoped.count - previous
-                    if delta > 0 { return "+\(delta) 杯" }
-                    if delta < 0 { return "\(delta) 杯" }
-                    return "持平"
-                }()
-                TagPill(title: deltaText, background: .white.opacity(0.09), foreground: C.lime, dot: previousCount == nil ? nil : C.lime)
-            }
-            Text(scoped.isEmpty ? "杯里还空着，去倒进今天的味道。" : "和上一个周期比，慢慢找到自己的节奏。")
-                .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.48))
-            HorizontalRule(color: .white.opacity(0.08))
+                    Circle().stroke(C.ink.opacity(0.08),lineWidth:10)
+                    Circle().trim(from:0,to:average/5).stroke(C.lime,style:.init(lineWidth:10,lineCap:.round)).rotationEffect(.degrees(-90))
+                    VStack(spacing:3) {
+                        Text(average == 0 ? "—" : String(format:"%.1f",average)).font(.mono(29,weight:.semibold)).foregroundStyle(C.ink)
+                        Text("平均评分").font(.system(size:11)).foregroundStyle(C.inkSoft)
+                    }
+                }.frame(width:106,height:106).padding(6).accessibilityElement(children:.combine)
+            }.padding(22).frostPanel(28,color:C.peach)
             HStack {
-                DarkStat(value: average == 0 ? "—" : String(format: "%.1f", average), label: "平均评分")
-                DarkStat(value: "\(beanCount)", label: "用过的豆")
-                DarkStat(value: "\(beanUsed)g", label: "累计用豆")
-                DarkStat(value: streak == 0 ? "—" : "\(streak)", label: "连续天数")
-            }
-            if scoped.isEmpty {
-                PrimaryActionButton(title: "去调第一杯", action: onMake)
-            }
-        }
-        .padding(20)
-        .background(C.contrast)
-        .clipShape(RoundedRectangle(cornerRadius: 29))
+                MetricTile(value: "\(beanCount)", label: "用过的豆", color: C.peach)
+                MetricTile(value: "\(beanUsed)g", label: "累计用豆", color: C.sky)
+                MetricTile(value: streak == 0 ? "—" : "\(streak)", label: "连续天数", color: C.card)
+            }.padding(.vertical,8).frostPanel(24,color:C.sky)
+            if scoped.isEmpty { PrimaryActionButton(title: "去调一杯", action: onMake) }
+        }.animation(.easeInOut(duration: 0.22), value: range)
     }
 
     private var activity: some View {
@@ -192,8 +163,8 @@ struct StatsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("最近 7 天").font(.system(size: 16, weight: .medium)).foregroundStyle(C.ink)
-                        Text("一周的咖啡因轨迹").font(.system(size: 11)).foregroundStyle(C.muted)
+                        Text("冲煮节奏").font(.system(size: 16, weight: .medium)).foregroundStyle(C.ink)
+                        Text("最近 7 天 · 每日杯数").font(.system(size: 11)).foregroundStyle(C.muted)
                     }
                     Spacer()
                     Text("\(counts.reduce(0, +)) 杯")
@@ -207,15 +178,15 @@ struct StatsView: View {
                                 .font(.mono(8))
                                 .foregroundStyle(counts[index] == 0 ? C.mutedLight : C.inkSoft)
                             ZStack(alignment: .bottom) {
-                                Color.clear.frame(height: 64)
+                                Capsule().fill(C.paperSoft).frame(width: 25, height: 77)
                                 Capsule()
-                                    .fill(counts[index] == 0 ? C.lineSoft : (calendar.isDateInToday(days[index]) ? C.lime : C.lime.opacity(0.46)))
+                                    .fill((counts[index] == 0 ? C.line : (calendar.isDateInToday(days[index]) ? C.ink : C.lime)).gradient)
                                     .frame(
-                                        width: calendar.isDateInToday(days[index]) ? 24 : 20,
-                                        height: counts[index] == 0 ? CGFloat(5) : CGFloat(8) + CGFloat(counts[index]) / CGFloat(maxCount) * 52
+                                        width: 25,
+                                        height: counts[index] == 0 ? CGFloat(5) : CGFloat(8) + CGFloat(counts[index]) / CGFloat(maxCount) * 69
                                     )
                             }
-                            Text(shortWeekday(days[index]))
+                            Text(calendar.isDateInToday(days[index]) ? "今" : shortWeekday(days[index]))
                                 .font(.system(size: 9))
                                 .foregroundStyle(calendar.isDateInToday(days[index]) ? C.ink : C.muted)
                         }
@@ -403,8 +374,7 @@ struct StatsView: View {
                         .foregroundStyle(C.inkSoft)
                         .padding(.horizontal, 12)
                         .frame(height: 30)
-                        .background(C.paperSoft)
-                        .clipShape(Capsule())
+                        .liquidGlassSurface(in: Capsule(), interactive: true)
                     }
                     .buttonStyle(.plain)
                 }
@@ -451,8 +421,7 @@ struct StatsView: View {
                     .foregroundStyle(C.muted)
             }
             .padding(16)
-            .background(C.card)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .frostPanel(24, color: C.card)
             .overlay {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .stroke(C.lineSoft, lineWidth: 1)
@@ -585,15 +554,15 @@ struct StatsView: View {
     }
 }
 
-private struct DarkStat: View {
+private struct MetricTile: View {
     let value: String
     let label: String
+    let color: Color
     var body: some View {
-        VStack(spacing: 2) {
-            Text(value).font(.mono(13, weight: .medium)).foregroundStyle(.white)
-            Text(label).font(.system(size: 8.5)).foregroundStyle(.white.opacity(0.42))
-        }
-        .frame(maxWidth: .infinity)
+        VStack(spacing: 4) {
+            Text(value).font(.mono(19, weight: .semibold)).foregroundStyle(C.ink).lineLimit(1).minimumScaleFactor(0.65)
+            Text(label).font(.system(size: 11)).foregroundStyle(C.inkSoft)
+        }.frame(maxWidth: .infinity, minHeight: 55)
     }
 }
 

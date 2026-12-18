@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -58,13 +59,24 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.core.content.FileProvider
+import com.brewkin.beanbook.BuildConfig
 import com.brewkin.beanbook.MainViewModel
 import com.brewkin.beanbook.ui.components.BeanIcon
 import com.brewkin.beanbook.ui.components.BookIcon
 import com.brewkin.beanbook.ui.components.ChartIcon
 import com.brewkin.beanbook.ui.components.CupIcon
 import com.brewkin.beanbook.ui.components.HyperTabBar
+import com.brewkin.beanbook.ui.components.GlassBackdrop
+import com.brewkin.beanbook.ui.components.LocalLight
+import com.brewkin.beanbook.ui.components.ScrollLight
+import com.brewkin.beanbook.ui.components.QuickAction
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import com.brewkin.beanbook.ui.components.HyperTabItem
+import com.brewkin.beanbook.ui.components.LocalBackdropHaze
 import com.brewkin.beanbook.ui.components.HomeIcon
 import com.brewkin.beanbook.ui.screens.BeanDetailScreen
 import com.brewkin.beanbook.ui.screens.BeanEditScreen
@@ -81,12 +93,17 @@ import kotlinx.coroutines.delay
 
 private val rootRoutes = setOf("home", "beans", "maker", "booklet", "stats")
 
-/** 悬浮胶囊里的 4 个 tab；「调一杯」做成胶囊右侧的绿色圆形动作按钮（参考 HyperOS 联系人 App）。 */
+@Composable
+private fun DockIcon(asset: Int, modifier: Modifier, tint: androidx.compose.ui.graphics.Color) {
+    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(asset), null, modifier,
+        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint))
+}
+
 private val rootTabs = listOf(
-    HyperTabItem("home", "首页") { modifier, color -> HomeIcon(modifier, color) },
-    HyperTabItem("beans", "豆子") { modifier, color -> BeanIcon(modifier, color) },
-    HyperTabItem("booklet", "菜单") { modifier, color -> BookIcon(modifier, color) },
-    HyperTabItem("stats", "统计") { modifier, color -> ChartIcon(modifier, color) }
+    HyperTabItem("home", "今天") { modifier, color -> DockIcon(com.brewkin.beanbook.R.drawable.dock_home, modifier, color) },
+    HyperTabItem("beans", "豆仓") { modifier, color -> DockIcon(com.brewkin.beanbook.R.drawable.dock_beans, modifier, color) },
+    HyperTabItem("booklet", "配方") { modifier, color -> DockIcon(com.brewkin.beanbook.R.drawable.dock_menu, modifier, color) },
+    HyperTabItem("stats", "统计") { modifier, color -> DockIcon(com.brewkin.beanbook.R.drawable.dock_stats, modifier, color) }
 )
 
 @Composable
@@ -99,13 +116,15 @@ fun BeanBookApp(viewModel: MainViewModel = viewModel()) {
     val backStack by navController.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val showBottomBar = route in rootRoutes
+    // 液态玻璃：捕获页面内容，供底栏做真实背景模糊
+
     val imageFile: (com.brewkin.beanbook.data.Bean) -> java.io.File? = remember(viewModel) {
         { bean -> viewModel.beanImageFile(bean.imagePath) }
     }
 
     // 截图/验证用：携带 promoDebug intent extra 启动时直接进入第一杯的卡片编辑器。
     val debugOpenCard = remember {
-        ((context as? android.app.Activity)?.intent)?.getStringExtra("promoDebug") != null
+        BuildConfig.DEBUG && (context as? android.app.Activity)?.intent?.getStringExtra("promoDebug") != null
     }
     LaunchedEffect(state.recipes.size) {
         if (!debugOpenCard) return@LaunchedEffect
@@ -118,6 +137,8 @@ fun BeanBookApp(viewModel: MainViewModel = viewModel()) {
     }
 
     fun switchTab(target: String) {
+        // 从调配页保存后进入详情，再次调配时直接回到现有工作台，避免连同详情页一起恢复。
+        if (target == "maker" && route !in rootRoutes && navController.popBackStack("maker", inclusive = false)) return
         navController.navigate(target) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -127,12 +148,27 @@ fun BeanBookApp(viewModel: MainViewModel = viewModel()) {
         }
     }
 
+    // 背景层单独做玻璃来源：卡片都在它之上，可以拿它做磨砂玻璃（不影响底栏的内容层来源）。
+    var shortcut by remember { mutableStateOf<QuickAction?>(null) }
+    val light = remember { ScrollLight() }
+    val backdropHaze = remember { HazeState() }
+    val contentHaze = remember { HazeState() }
+
+    CompositionLocalProvider(LocalBackdropHaze provides backdropHaze, LocalLight provides light.angle) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(BrewColors.Paper)
     ) {
-        NavHost(
+        Box(
+            Modifier
+                .fillMaxSize()
+                .hazeSource(backdropHaze)
+        ) {
+            GlassBackdrop(Modifier.fillMaxSize())
+        }
+        // 导航采样滚动内容，卡片单独采样底图，避免递归。
+        Box(Modifier.fillMaxSize().nestedScroll(light).hazeSource(contentHaze)) {
+            NavHost(
             navController = navController,
             startDestination = "home",
             modifier = Modifier.fillMaxSize(),
@@ -168,6 +204,7 @@ fun BeanBookApp(viewModel: MainViewModel = viewModel()) {
             }
             composable("maker") {
                 MakerScreen(
+                    shortcut = shortcut, onShortcutHandled = { shortcut = null },
                     state = state,
                     draft = draft,
                     editingRecipe = editingRecipe,
@@ -178,6 +215,7 @@ fun BeanBookApp(viewModel: MainViewModel = viewModel()) {
                     onClear = viewModel::clearCup,
                     onStir = viewModel::toggleStir,
                     onSelectBean = viewModel::selectBean,
+                    onCup = viewModel::setCup,
                     onAddCustom = viewModel::addCustomIngredient,
                     onDeleteCustom = viewModel::deleteCustomIngredient,
                     onEditLayer = viewModel::editLayer,
@@ -371,6 +409,7 @@ fun BeanBookApp(viewModel: MainViewModel = viewModel()) {
                 }
             }
         }
+        }
 
         AnimatedVisibility(
             visible = showBottomBar,
@@ -378,14 +417,31 @@ fun BeanBookApp(viewModel: MainViewModel = viewModel()) {
             exit = fadeOut(tween(120)),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            // 澎湃 OS 4 风格悬浮胶囊导航 + 绿色「调一杯」FAB（参考 HyperOS 联系人 App）。
             HyperTabBar(
                 tabs = rootTabs,
                 currentRoute = route,
-                onNavigate = { switchTab(it) },
-                onMake = { switchTab("maker") }
+                onNavigate = { if (it != route) switchTab(it) },
+                hasRecipes = state.recipes.isNotEmpty(),
+                onAction = { action ->
+                    when (action) {
+                        QuickAction.CAPACITY, QuickAction.BEANS, QuickAction.INGREDIENT -> {
+                            shortcut = action
+                            if (route != "maker") switchTab("maker")
+                        }
+                        QuickAction.NEW_BEAN -> navController.navigate("beanEdit")
+                        QuickAction.SETTINGS -> navController.navigate("settings")
+                        QuickAction.RECIPE, QuickAction.CARD -> state.recipes.maxByOrNull { it.createdAt }?.let {
+                            navController.navigate((if (action == QuickAction.RECIPE) "recipe/" else "card/") + it.id)
+                        }
+                        QuickAction.SHELF -> switchTab("beans")
+                        QuickAction.MENU -> switchTab("booklet")
+                        QuickAction.STATS -> switchTab("stats")
+                    }
+                },
+                hazeState = contentHaze
             )
         }
+    }
     }
 }
 

@@ -1,6 +1,11 @@
 package com.brewkin.beanbook.ui.screens
 
+import com.brewkin.beanbook.ui.components.GlassSegments
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.unit.sp
+import com.brewkin.beanbook.ui.components.frostPanel
+import com.brewkin.beanbook.ui.components.SlidersIcon
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -45,12 +50,12 @@ import com.brewkin.beanbook.ui.components.ChevronRightIcon
 import com.brewkin.beanbook.ui.components.CupIcon
 import com.brewkin.beanbook.ui.components.DotSeparator
 import com.brewkin.beanbook.ui.components.EmptyHint
-import com.brewkin.beanbook.ui.components.MiniCup
+import com.brewkin.beanbook.ui.components.CupDisplay
+import com.brewkin.beanbook.ui.components.LocalBackdropHaze
 import com.brewkin.beanbook.ui.components.Overline
 import com.brewkin.beanbook.ui.components.PrimaryButton
 import com.brewkin.beanbook.ui.components.RatingBeans
 import com.brewkin.beanbook.ui.components.SectionHeading
-import com.brewkin.beanbook.ui.components.SelectableChip
 import com.brewkin.beanbook.ui.components.SurfaceCard
 import com.brewkin.beanbook.ui.components.blendedColor
 import com.brewkin.beanbook.ui.theme.BrewColors
@@ -108,64 +113,38 @@ fun BookletScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Column {
-                Overline("THE MENU")
-                Spacer(Modifier.height(5.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        "菜单",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.displayMedium,
-                        color = BrewColors.Ink
-                    )
-                    Text(
-                        "${state.recipes.size} 杯",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = BrewColors.Muted
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("配方日记", style = MaterialTheme.typography.displayMedium, color = BrewColors.Ink)
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "配方目录、数据库备份，还有离线分享。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = BrewColors.Muted
-                )
-            }
-        }
-        item {
-            BookletSummary(
-                cupCount = state.recipes.size,
-                average = average,
-                beanCount = beanCount,
-                monthCups = monthCups
-            )
-        }
-        item {
-            DataAccessCard(onOpenSettings)
-        }
-        item {
-            SectionHeading(
-                title = "配方目录",
-                overline = "RECIPE BOOK"
-            )
-        }
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(BookletFilter.entries) { item ->
-                    SelectableChip(
-                        item.label,
-                        filterName == item.name,
-                        { filterName = item.name }
-                    )
+                Row(Modifier.frostPanel(30.dp).clickable(onClick = onOpenSettings)
+                    .padding(horizontal = 15.dp).height(42.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SlidersIcon(Modifier.size(16.dp), BrewColors.Ink)
+                    Spacer(Modifier.width(7.dp))
+                    Text("设置与数据", style = MaterialTheme.typography.titleSmall, color = BrewColors.Ink)
                 }
             }
+        }
+        item {
+            val rating = if (average == 0.0) "—" else String.format(Locale.US, "%.1f", average)
+            Row(Modifier.fillMaxWidth().frostPanel(24.dp,BrewColors.Peach).padding(vertical=14.dp)) {
+                listOf("共计" to "${state.recipes.size} 杯", "本月" to "$monthCups 杯", "均分" to rating, "咖啡豆" to "$beanCount 支").forEach { (key,value) ->
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                        Text(value,fontWeight=FontWeight.SemiBold,color=BrewColors.Ink,fontSize=19.sp,maxLines=1)
+                        Text(key,fontSize=11.sp,color=BrewColors.InkSoft)
+                    }
+                }
+            }
+        }
+        item {
+            GlassSegments(BookletFilter.entries, filter, { it.label }) { filterName = it.name }
         }
         if (recipes.isEmpty()) {
             item {
                 EmptyHint(
-                    title = if (state.recipes.isEmpty()) "目录还是空的" else "这个筛选下还没有",
+                    title = if (state.recipes.isEmpty()) "日记还是空的" else "这个筛选下还没有",
                     body = if (state.recipes.isEmpty()) {
-                        "调好的每一杯都会自动收进这里，像一本慢慢写厚的咖啡日记。"
+                        "每一杯按日期收录在这里。"
                     } else {
                         "换一个筛选条件，或者去调一杯新的。"
                     },
@@ -191,114 +170,6 @@ fun BookletScreen(
 }
 
 @Composable
-private fun BookletSummary(cupCount: Int, average: Double, beanCount: Int, monthCups: Int) {
-    SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.Card) {
-        Box {
-            Canvas(Modifier.fillMaxWidth().height(122.dp)) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(BrewColors.Lime.copy(alpha = 0.26f), Color.Transparent),
-                        center = Offset(size.width * 0.88f, size.height * 0.15f),
-                        radius = size.width * 0.52f
-                    ),
-                    radius = size.width * 0.52f,
-                    center = Offset(size.width * 0.88f, size.height * 0.15f)
-                )
-                repeat(3) { i ->
-                    drawCircle(
-                        color = BrewColors.LimeDeep.copy(alpha = 0.15f),
-                        radius = (3f + i).dp.toPx(),
-                        center = Offset(size.width * (0.72f + i * 0.075f), size.height * (0.22f + i * 0.12f))
-                    )
-                }
-            }
-            Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) {
-                        Overline("EDITION · ${monthTitle()}", color = BrewColors.Forest)
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            "一共 ${cupCount} 杯",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = BrewColors.Ink
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            if (cupCount == 0) "等第一杯落笔" else "每一杯都比上一杯更懂你一点",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BrewColors.Muted
-                        )
-                    }
-                    Box(
-                        Modifier
-                            .size(54.dp)
-                            .clip(CircleShape)
-                            .background(BrewColors.LimeSoft),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CupIcon(Modifier.size(27.dp), BrewColors.Forest)
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SummaryCell("${String.format(Locale.US, "%.1f", average)}", "平均评分", Modifier.weight(1f))
-                    Box(Modifier.width(1.dp).height(28.dp).background(BrewColors.LineSoft))
-                    SummaryCell("$beanCount", "用过的豆子", Modifier.weight(1f))
-                    Box(Modifier.width(1.dp).height(28.dp).background(BrewColors.LineSoft))
-                    SummaryCell("$monthCups", "本月手记", Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SummaryCell(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            value,
-            style = MaterialTheme.typography.titleLarge.copy(fontFamily = DMMono, fontWeight = FontWeight.Medium),
-            color = BrewColors.Ink
-        )
-        Text(label, style = MaterialTheme.typography.labelSmall, color = BrewColors.Muted)
-    }
-}
-
-@Composable
-private fun DataAccessCard(onOpenSettings: () -> Unit) {
-    SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.Card) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenSettings)
-                .padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(BrewColors.LimeSoft),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("⇅", style = MaterialTheme.typography.headlineSmall, color = BrewColors.Forest)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("设置与数据", style = MaterialTheme.typography.titleLarge, color = BrewColors.Ink)
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    "AI API · 黑暗模式 · 数据备份与导入",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BrewColors.Muted
-                )
-            }
-            ChevronRightIcon(Modifier.size(15.dp), BrewColors.Muted)
-        }
-    }
-}
-
-@Composable
 private fun DayHeader(date: LocalDate, count: Int) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 1.dp),
@@ -306,7 +177,7 @@ private fun DayHeader(date: LocalDate, count: Int) {
     ) {
         Text(
             dayPart(date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()),
-            style = MaterialTheme.typography.titleSmall,
+            fontSize=17.sp, fontWeight=FontWeight.SemiBold,
             color = BrewColors.InkSoft
         )
         Spacer(Modifier.width(7.dp))
@@ -315,109 +186,37 @@ private fun DayHeader(date: LocalDate, count: Int) {
             style = MaterialTheme.typography.labelSmall,
             color = BrewColors.MutedLight
         )
-        Spacer(Modifier.weight(1f))
-        Box(Modifier.width(20.dp).height(1.dp).background(BrewColors.Line))
+        Spacer(Modifier.width(10.dp))
+
     }
 }
 
 @Composable
 private fun BookletRecipeCard(recipe: Recipe, onClick: () -> Unit, onCard: () -> Unit) {
-    val cupBg = lerp(BrewColors.PaperSoft, blendedColor(recipe.layers), 0.14f)
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = BrewColors.Card,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BrewColors.LineSoft)
-    ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(width = 78.dp, height = 92.dp)
-                    .clip(RoundedCornerShape(21.dp))
-                    .background(cupBg),
-                contentAlignment = Alignment.Center
-            ) {
-                MiniCup(
-                    layers = recipe.layers,
-                    mixed = recipe.stirred,
-                    modifier = Modifier.fillMaxSize().padding(10.dp)
-                )
+    Column(Modifier.fillMaxWidth().frostPanel(28.dp, if (recipe.stirred) BrewColors.Peach else BrewColors.Sky).padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                RatingBeans(recipe.rating)
+                Text(recipe.name,fontSize=21.sp,lineHeight=25.sp,fontWeight=FontWeight.Bold,color=BrewColors.Ink,maxLines=2,overflow=TextOverflow.Ellipsis)
+                Text(recipe.beanName.ifBlank { "未记豆子" },fontSize=12.sp,lineHeight=16.sp,color=BrewColors.InkSoft)
+                Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                    Text("${recipe.totalGrams}g  ·  ${recipe.layers.size} 层",fontSize=13.sp,fontWeight=FontWeight.Medium,color=BrewColors.InkSoft)
+                    recipe.price?.let { Text("¥$it",fontSize=13.sp,color=BrewColors.Forest) }
+                }
+                RatioRibbon(recipe)
+                Text(recipe.layers.joinToString(" / ") { it.name },fontSize=12.sp,lineHeight=16.sp,color=BrewColors.InkSoft,maxLines=2,overflow=TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.width(13.dp))
-            Column(Modifier.weight(1f)) {
+            CupDisplay(recipe.layers,recipe.stirred,Modifier.size(112.dp,140.dp),recipe.resolvedCapacity,recipe.glass)
+        }
+        if (recipe.notes.isNotBlank()) Text(recipe.notes, fontSize = 13.sp, lineHeight = 18.sp, color = BrewColors.InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(recipe.createdAt.toTimeLabel(), Modifier.weight(1f), fontSize = 11.sp, color = BrewColors.Muted)
+            Box(Modifier.frostPanel(18.dp).height(35.dp).clickable(onClick = onCard).padding(horizontal = 12.dp),contentAlignment = Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Overline(recipe.createdAt.toTimeLabel(), color = BrewColors.Muted)
-                    Spacer(Modifier.weight(1f))
-                    recipe.price?.takeIf { it > 0 }?.let { price ->
-                        Surface(
-                            shape = CircleShape,
-                            color = BrewColors.LimeSoft
-                        ) {
-                            Text(
-                                "¥$price",
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = BrewColors.Forest
-                            )
-                        }
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    RatingBeans(recipe.rating, filledColor = BrewColors.Ink)
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.brewkin.beanbook.R.drawable.tasting_pass), null, Modifier.size(26.dp))
+                    Text(" 制作随杯卡", fontSize = 12.sp, color = BrewColors.Ink)
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    recipe.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = BrewColors.Ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(3.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        recipe.beanName.ifBlank { "未记豆子" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BrewColors.Muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Spacer(Modifier.width(7.dp))
-                    DotSeparator()
-                    Spacer(Modifier.width(7.dp))
-                    Text(
-                        "${recipe.totalGrams}g · ${recipe.layers.size} 层",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BrewColors.Muted
-                    )
-                }
-                if (recipe.notes.isNotBlank()) {
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        recipe.notes,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BrewColors.InkSoft.copy(alpha = 0.68f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Surface(
-                    onClick = onCard,
-                    shape = CircleShape,
-                    color = BrewColors.LimeSoft
-                ) {
-                    Text(
-                        "卡片",
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BrewColors.Forest
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                ChevronRightIcon(Modifier.size(14.dp), BrewColors.MutedLight)
             }
         }
     }
@@ -425,22 +224,9 @@ private fun BookletRecipeCard(recipe: Recipe, onClick: () -> Unit, onCard: () ->
 
 @Composable
 private fun BookletFooter() {
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.width(36.dp).height(1.dp).background(BrewColors.Line))
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "一杯一杯，慢慢写厚。",
-            style = MaterialTheme.typography.bodySmall,
-            color = BrewColors.Muted
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            "YIBEI · KEEP DRINKING SLOWLY",
-            style = MaterialTheme.typography.labelSmall,
-            color = BrewColors.MutedLight
-        )
+        Text("一杯一杯，慢慢写厚。", Modifier.padding(top = 8.dp), fontSize = 11.sp, lineHeight = 14.sp, color = BrewColors.Muted)
+        Overline("YIBEI · KEEP DRINKING SLOWLY")
     }
 }

@@ -36,15 +36,10 @@ struct BeansView: View {
         }
     }
 
-    private var columns: [GridItem] {
-        [GridItem(.adaptive(minimum: 175, maximum: 260), spacing: 12, alignment: .top)]
-    }
-
     var body: some View {
-        AdaptivePage(maxWidth: 1040) {
-            VStack(alignment: .leading, spacing: 18) {
+        AdaptivePage(maxWidth: 690) {
+            VStack(alignment: .leading, spacing: 15) {
                 header
-                inventoryLine
                 chips
                 if store.data.beans.isEmpty {
                     EmptyState(
@@ -53,8 +48,7 @@ struct BeansView: View {
                         actionTitle: "添加豆子",
                         action: onAddBean
                     )
-                    .background(C.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 28))
+                    .frostPanel(27)
                 } else if filtered.isEmpty {
                     EmptyState(
                         title: "这里暂时没有豆子",
@@ -62,10 +56,9 @@ struct BeansView: View {
                         actionTitle: "添加豆子",
                         action: onAddBean
                     )
-                    .background(C.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 28))
+                    .frostPanel(27)
                 } else {
-                    LazyVGrid(columns: columns, spacing: 12) {
+                    LazyVStack(spacing: 15) {
                         ForEach(filtered) { bean in
                             Button {
                                 onOpenBean(bean.id)
@@ -85,19 +78,15 @@ struct BeansView: View {
     private var header: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 5) {
-                Overline(text: "BEAN SHELF")
                 Text("豆仓")
-                    .font(.display(34))
+                    .font(.display(30))
                     .foregroundStyle(C.ink)
+                inventoryLine
             }
             Spacer()
             Button(action: onAddBean) {
-                Image(systemName: "plus")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(C.ink)
-                    .frame(width: 48, height: 48)
-                    .background(C.lime)
-                    .clipShape(Circle())
+                Label("添加", systemImage: "plus").font(.system(size: 14, weight: .semibold))
+                    .padding(.horizontal, 16).frame(height: 41).actionCapsule()
             }
             .buttonStyle(.plain)
             .accessibilityLabel("添加豆子")
@@ -105,34 +94,22 @@ struct BeansView: View {
     }
 
     private var inventoryLine: some View {
-        HStack(spacing: 7) {
-            Text("豆仓总库存").font(.system(size: 13)).foregroundStyle(C.muted)
-            Text(formatGrams(store.data.totalRemaining))
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(C.forest)
-            Circle().fill(C.lime).frame(width: 4, height: 4)
-            Text("\(store.data.beans.count) 支在架")
-                .font(.system(size: 11.5))
-                .foregroundStyle(C.muted)
-        }
+        Text("共 \(store.data.beans.count) 支咖啡豆  ·  剩余 \(formatGrams(store.data.totalRemaining))")
+            .font(.system(size: 14)).foregroundStyle(C.inkSoft)
     }
 
     private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(BeanFilter.allCases) { item in
-                    SelectableChip(title: item.label, selected: filter == item) {
-                        filter = item
-                    }
-                }
+        Picker("咖啡豆状态", selection: $filter) {
+            ForEach(BeanFilter.allCases) { item in
+                Text(item.label).tag(item)
             }
-        }
+        }.pickerStyle(.segmented)
     }
 
     private var note: some View {
         HStack(spacing: 9) {
             Circle().fill(C.lime).frame(width: 6, height: 6)
-            Text("照片会自动抠图。点开豆子，可以调克数、看赏味期和用它调过的杯。")
+            Text("照片会自动抠图。轻点咖啡豆，调整余量、查看赏味期和相关配方。")
                 .font(.system(size: 11.5))
                 .foregroundStyle(C.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -140,8 +117,7 @@ struct BeansView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 13)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(C.paperSoft)
-        .clipShape(RoundedRectangle(cornerRadius: 19))
+        .frostPanel(18)
     }
 }
 
@@ -149,51 +125,41 @@ private struct BeanShelfCard: View {
     let bean: Bean
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            BeanArtwork(bean: bean)
-                .frame(height: 155)
-                .padding(8)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(bean.name)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(C.ink)
-                    .lineLimit(1)
-                Text("\(originFlag(bean.origin)) \(bean.displayOrigin)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(C.muted)
-                    .lineLimit(1)
-                Text("\(bean.roaster.isEmpty ? "未记录烘焙商" : bean.roaster) · \(bean.process)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(C.muted)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
+        HStack(spacing: 14) {
+            BeanArtwork(bean: bean, showStatus: false, bare: true)
+                .frame(width: 92,height: 135).rotationEffect(.degrees(-7))
+                .shadow(color: .black.opacity(0.11), radius: 8, x:3,y:7)
+            VStack(alignment: .leading,spacing: 6) {
                 HStack {
-                    Text(formatGrams(bean.remainingGrams))
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color(hex: bean.status.inkHex))
-                    Text("/ \(formatGrams(bean.totalGrams))")
-                        .font(.mono(9))
-                        .foregroundStyle(C.muted)
-                    Spacer()
-                    Text(bean.roast.short)
-                        .font(.mono(9))
-                        .foregroundStyle(C.inkSoft)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(C.paperSoft)
-                        .clipShape(Capsule())
+                    StatusPill(status:bean.status)
+                    Spacer(minLength:2)
+                    Text("第 \(bean.ageDays) 天").font(.mono(11))
                 }
-                ProgressBar(value: bean.remainingRatio, tint: Color(hex: bean.status.inkHex).opacity(0.72))
-                    .padding(.top, 2)
+                Text(bean.name).font(.display(18)).tracking(-0.4).foregroundStyle(C.ink).lineLimit(2)
+                Text("\(originFlag(bean.origin)) \(bean.displayOrigin) · \(bean.roast.label)")
+                Text("\(bean.roaster.isEmpty ? "未记录烘焙商" : bean.roaster) · \(bean.process)")
+                HStack(alignment:.lastTextBaseline,spacing:4) {
+                    Text(formatGrams(bean.remainingGrams)).font(.mono(19, weight:.semibold)).foregroundStyle(C.ink)
+                    Text("/ \(formatGrams(bean.totalGrams))")
+                    Spacer(minLength:0)
+                    Image(systemName:"arrow.up.right").font(.system(size:12,weight:.medium))
+                }.lineLimit(1).minimumScaleFactor(0.65)
+                ProgressBar(value:bean.remainingRatio,tint:C.limeDeep,height:5)
+            }.font(.system(size:12)).foregroundStyle(C.inkSoft)
+        }.padding(17).frostPanel(27,color:bean.roast.paperTone).contentShape(Rectangle())
+    }
+}
+
+struct StockGauge: View {
+    let ratio: Double
+    var body: some View {
+        Canvas { context, size in
+            let step = size.width / 30
+            for i in 0..<30 {
+                let height = size.height * (i % 5 == 0 ? 1 : 0.64)
+                let rect = CGRect(x: CGFloat(i)*step, y: (size.height-height)/2, width: step*0.56, height: height)
+                context.fill(Path(roundedRect: rect, cornerRadius: step/3), with: .color(Double(i) < ratio * 30 ? C.lime : C.ink.opacity(0.15)))
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 2)
-            .padding(.bottom, 14)
-        }
-        .background(C.card)
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 26).stroke(C.lineSoft, lineWidth: 1)
-        }
+        }.frame(height: 18)
     }
 }

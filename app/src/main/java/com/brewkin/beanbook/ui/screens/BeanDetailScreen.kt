@@ -1,7 +1,9 @@
 package com.brewkin.beanbook.ui.screens
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -33,7 +35,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.brewkin.beanbook.ui.components.frostPanel
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,11 +52,12 @@ import com.brewkin.beanbook.data.status
 import com.brewkin.beanbook.ui.components.BackIcon
 import com.brewkin.beanbook.ui.components.BeanPlaceholder
 import com.brewkin.beanbook.ui.components.CircleIconButton
+import com.brewkin.beanbook.ui.components.LocalBackdropHaze
 import com.brewkin.beanbook.ui.components.DotSeparator
 import com.brewkin.beanbook.ui.components.EditIcon
 import com.brewkin.beanbook.ui.components.EmptyHint
 import com.brewkin.beanbook.ui.components.HyperBottomActionBar
-import com.brewkin.beanbook.ui.components.MiniCup
+import com.brewkin.beanbook.ui.components.CupDisplay
 import com.brewkin.beanbook.ui.components.Overline
 import com.brewkin.beanbook.ui.components.PrimaryButton
 import com.brewkin.beanbook.ui.components.RatingBeans
@@ -67,6 +73,8 @@ import com.brewkin.beanbook.ui.theme.hexColor
 import com.brewkin.beanbook.ui.theme.originFlag
 import com.brewkin.beanbook.ui.theme.toShortDate
 import com.brewkin.beanbook.ui.theme.toTimeLabel
+import com.brewkin.beanbook.ui.components.readingWindow
+import com.brewkin.beanbook.ui.components.paperTone
 import java.io.File
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -91,118 +99,35 @@ fun BeanDetailScreen(
             .background(BrewColors.Paper)
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().statusBarsPadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 132.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .readingWindow(hasActions = true),
+            contentPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircleIconButton(
-                        onClick = onBack,
-                        description = "返回",
-                        background = BrewColors.Card,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BrewColors.LineSoft)
-                    ) { BackIcon(Modifier.size(18.dp), BrewColors.Ink) }
-                    Spacer(Modifier.weight(1f))
-                    CircleIconButton(
-                        onClick = onEdit,
-                        description = "编辑豆子",
-                        background = BrewColors.Card,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BrewColors.LineSoft)
-                    ) { EditIcon(Modifier.size(18.dp), BrewColors.Ink) }
-                }
-            }
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(306.dp)
-                        .clip(RoundedCornerShape(30.dp))
-                        .background(status.bgHex.hexColor()),
-                    contentAlignment = Alignment.Center
-                ) {
-                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                        drawCircle(
-                            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.30f),
-                            radius = size.minDimension * 0.36f,
-                            center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.52f)
-                        )
-                        drawCircle(
-                            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f),
-                            radius = size.minDimension * 0.20f,
-                            center = androidx.compose.ui.geometry.Offset(size.width * 0.22f, size.height * 0.24f)
-                        )
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    com.brewkin.beanbook.ui.components.BeanArtwork(bean, imageFile,
+                        Modifier.fillMaxWidth().height(210.dp).rotate(-6f), showStatus = false, bare = true)
+                    Text(bean.name, style = MaterialTheme.typography.headlineMedium, fontSize = 29.sp, color = BrewColors.Ink)
+                    Text("${originFlag(bean.origin)} ${bean.displayOrigin}   /   ${bean.roaster.ifBlank { "未记录烘焙商" }}   /   第 ${bean.ageDays()} 天", style = MaterialTheme.typography.bodyMedium, color = BrewColors.Muted)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        bean.flavors.ifEmpty { listOf(bean.process) }.forEach {
+                            TagPill(it, background = BrewColors.Card, foreground = BrewColors.InkSoft, dotColor = BrewColors.Lime)
+                        }
                     }
-                    if (imageFile != null) {
-                        Image(
-                            painter = rememberAsyncImagePainter(imageFile),
-                            contentDescription = "${bean.name} 豆袋",
-                            modifier = Modifier.fillMaxSize().padding(24.dp),
-                            contentScale = ContentScale.Fit
-                        )
-                    } else {
-                        BeanPlaceholder(bean, Modifier.fillMaxSize().padding(30.dp))
-                    }
-                    Row(
-                        modifier = Modifier.align(Alignment.TopStart).padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        StatusTag(status)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(14.dp)
-                            .clip(CircleShape)
-                            .background(BrewColors.Card.copy(alpha = 0.82f))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            "第 ${bean.ageDays()} 天",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = BrewColors.InkSoft
-                        )
-                    }
-                }
-            }
-            item {
-                Column {
-                    Text(
-                        bean.name,
-                        style = MaterialTheme.typography.displayMedium,
-                        color = BrewColors.Ink
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "${originFlag(bean.origin)} ${bean.displayOrigin}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = BrewColors.Muted
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        DotSeparator()
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            bean.roaster.ifBlank { "未记录烘焙商" },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = BrewColors.Muted
-                        )
-                    }
-                }
-            }
-            if (bean.flavors.isNotEmpty()) {
-                item {
-                    androidx.compose.foundation.layout.FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        bean.flavors.forEach {
-                            TagPill(
-                                it,
-                                background = BrewColors.Card,
-                                foreground = BrewColors.InkSoft,
-                                dotColor = BrewColors.Lime
-                            )
+                    Column(Modifier.fillMaxWidth().frostPanel(26.dp, bean.paperTone).padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(formatGrams(bean.remainingGrams), fontSize = 27.sp, fontWeight = FontWeight.SemiBold, color = BrewColors.Ink)
+                            Text("  / ${formatGrams(bean.totalGrams)}", Modifier.weight(1f), fontSize = 13.sp, color = BrewColors.InkSoft)
+                            StatusTag(status)
+                        }
+                        StockGauge(bean.remainingRatio())
+                        Row {
+                            Text(bean.peakHint(), Modifier.weight(1f), fontSize = 12.sp, color = BrewColors.InkSoft)
+                            Text(bean.storage.label, fontSize = 12.sp, color = BrewColors.InkSoft)
                         }
                     }
                 }
@@ -210,69 +135,7 @@ fun BeanDetailScreen(
             item {
                 SurfaceCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(18.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Overline("BEST WINDOW")
-                                Spacer(Modifier.height(5.dp))
-                                Text(
-                                    status.label,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = status.inkHex.hexColor()
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    formatGrams(bean.remainingGrams),
-                                    style = MaterialTheme.typography.headlineLarge.copy(
-                                        fontFamily = DMMono,
-                                        fontWeight = FontWeight.Medium
-                                    ),
-                                    color = BrewColors.Ink
-                                )
-                                Text(
-                                    "余量 / ${formatGrams(bean.totalGrams)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = BrewColors.Muted
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(13.dp))
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(CircleShape)
-                                .background(BrewColors.LineSoft)
-                        ) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth(bean.remainingRatio())
-                                    .height(6.dp)
-                                    .clip(CircleShape)
-                                    .background(status.inkHex.hexColor().copy(alpha = 0.78f))
-                            )
-                        }
-                        Spacer(Modifier.height(9.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                bean.peakHint(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = BrewColors.Muted
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                bean.storage.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = BrewColors.Muted
-                            )
-                        }
-                    }
-                }
-            }
-            item {
-                SurfaceCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(18.dp)) {
-                        Overline("BEAN DETAILS")
+                        Text("豆子档案", fontSize = 18.sp, color = BrewColors.Ink, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(13.dp))
                         Row {
                             DetailCell("烘焙度", bean.roast.label, Modifier.weight(1f))
@@ -293,7 +156,7 @@ fun BeanDetailScreen(
             }
             if (bean.note.isNotBlank()) {
                 item {
-                    Row(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().frostPanel(23.dp, BrewColors.LimeSoft).padding(16.dp)) {
                         Box(
                             Modifier
                                 .width(3.dp)
@@ -303,7 +166,7 @@ fun BeanDetailScreen(
                         )
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Overline("TASTING NOTE")
+                            Overline("品鉴笔记")
                             Spacer(Modifier.height(5.dp))
                             Text(
                                 bean.note,
@@ -353,7 +216,29 @@ fun BeanDetailScreen(
             }
         }
 
-        HyperBottomActionBar(modifier = Modifier.align(Alignment.BottomCenter)) {
+        Row(
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().height(48.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircleIconButton(
+                onClick = onBack,
+                description = "返回",
+                background = Color.Transparent,
+                border = null
+            ) { BackIcon(Modifier.size(18.dp), BrewColors.Ink) }
+            Text("豆子详情", Modifier.weight(1f).padding(start = 9.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = BrewColors.Ink)
+            CircleIconButton(
+                onClick = onEdit,
+                description = "编辑豆子",
+                background = Color.Transparent,
+                border = null
+            ) { EditIcon(Modifier.size(18.dp), BrewColors.Ink) }
+        }
+
+        HyperBottomActionBar(
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
             SecondaryButton("编辑", onEdit, Modifier.weight(1f))
             PrimaryButton("调一杯", onMake, Modifier.weight(1.4f))
         }
@@ -362,7 +247,7 @@ fun BeanDetailScreen(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = BrewColors.Card,
+            containerColor = BrewColors.Card.copy(alpha = 1f),
             title = { Text("删除这支豆子？", color = BrewColors.Ink) },
             text = {
                 Text(
@@ -406,10 +291,13 @@ private fun DetailCell(label: String, value: String, modifier: Modifier = Modifi
 private fun BeanRecipeRow(recipe: Recipe, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .frostPanel(22.dp),
         shape = RoundedCornerShape(24.dp),
-        color = BrewColors.Card,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BrewColors.LineSoft)
+        color = Color.Transparent,
+        border = null
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -419,10 +307,10 @@ private fun BeanRecipeRow(recipe: Recipe, onClick: () -> Unit) {
                     .background(BrewColors.PaperSoft),
                 contentAlignment = Alignment.Center
             ) {
-                MiniCup(
+                CupDisplay(
                     recipe.layers,
                     recipe.stirred,
-                    Modifier.fillMaxSize().padding(8.dp)
+                    Modifier.fillMaxSize().padding(8.dp), recipe.resolvedCapacity, recipe.glass
                 )
             }
             Spacer(Modifier.width(12.dp))

@@ -37,23 +37,22 @@ private fun Glyph(modifier: Modifier, color: Color, draw: DrawScope.(Color) -> U
 
 @Composable
 fun HomeIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
-    val stroke = iconStroke()
+    // 极简屋形：一条屋顶折线 + 一个开口下沿，去掉门框线条
+    val stroke = iconStroke(1.7.dp)
     val roof = Path().apply {
-        moveTo(p(3f, 10.5f).x, p(3f, 10.5f).y)
-        lineTo(p(12f, 3.5f).x, p(12f, 3.5f).y)
-        lineTo(p(21f, 10.5f).x, p(21f, 10.5f).y)
+        moveTo(p(3.6f, 10.6f).x, p(3.6f, 10.6f).y)
+        lineTo(p(12f, 3.6f).x, p(12f, 3.6f).y)
+        lineTo(p(20.4f, 10.6f).x, p(20.4f, 10.6f).y)
     }
     drawPath(roof, c, style = stroke)
     val body = Path().apply {
-        moveTo(p(5.2f, 9.3f).x, p(5.2f, 9.3f).y)
-        lineTo(p(5.2f, 20f).x, p(5.2f, 20f).y)
-        lineTo(p(18.8f, 20f).x, p(18.8f, 20f).y)
-        lineTo(p(18.8f, 9.3f).x, p(18.8f, 9.3f).y)
+        moveTo(p(5.7f, 9.5f).x, p(5.7f, 9.5f).y)
+        lineTo(p(5.7f, 20.2f).x, p(5.7f, 20.2f).y)
+        lineTo(p(18.3f, 20.2f).x, p(18.3f, 20.2f).y)
+        lineTo(p(18.3f, 9.5f).x, p(18.3f, 9.5f).y)
     }
-    drawPath(body, c, style = Stroke(width = stroke.width, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    drawLine(c, p(10f, 20f), p(10f, 14.4f), stroke.width, StrokeCap.Round)
-    drawLine(c, p(10f, 14.4f), p(14f, 14.4f), stroke.width, StrokeCap.Round)
-    drawLine(c, p(14f, 14.4f), p(14f, 20f), stroke.width, StrokeCap.Round)
+    drawPath(body, c, style = stroke)
+    drawLine(c, p(12f, 20.2f), p(12f, 15.4f), stroke.width, StrokeCap.Round)
 }
 
 @Composable
@@ -82,7 +81,7 @@ fun BeanIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(
         )
         close()
     }
-    drawPath(bean, c)
+    drawPath(bean, c, style = Stroke(width = iconStroke(1.7.dp).width, cap = StrokeCap.Round, join = StrokeJoin.Round))
     val crease = Path().apply {
         moveTo(p(11.4f, 6.7f).x, p(11.4f, 6.7f).y)
         cubicTo(
@@ -98,62 +97,15 @@ fun BeanIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(
     }
     drawPath(
         crease,
-        Color.White.copy(alpha = 0.82f),
+        c,
         style = Stroke(width = iconStroke().width * 0.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
     )
 }
 
 @Composable
 fun CupIcon(modifier: Modifier = Modifier, color: Color = Color.Black, filled: Boolean = false) =
-    Glyph(modifier, color) { c ->
-        val stroke = iconStroke()
-        val cup = Path().apply {
-            moveTo(p(4.8f, 7.6f).x, p(4.8f, 7.6f).y)
-            lineTo(p(17.2f, 7.6f).x, p(17.2f, 7.6f).y)
-            lineTo(p(16.2f, 17.1f).x, p(16.2f, 17.1f).y)
-            cubicTo(
-                p(16f, 18.7f).x, p(16f, 18.7f).y,
-                p(14.8f, 20f).x, p(14.8f, 20f).y,
-                p(13.2f, 20f).x, p(13.2f, 20f).y
-            )
-            lineTo(p(8.8f, 20f).x, p(8.8f, 20f).y)
-            cubicTo(
-                p(7.2f, 20f).x, p(7.2f, 20f).y,
-                p(6f, 18.7f).x, p(6f, 18.7f).y,
-                p(5.8f, 17.1f).x, p(5.8f, 17.1f).y
-            )
-            close()
-        }
-        if (filled) {
-            drawPath(cup, c)
-        } else {
-            drawPath(cup, c, style = stroke)
-            val handle = Path().apply {
-                moveTo(p(17f, 9.3f).x, p(17f, 9.3f).y)
-                cubicTo(
-                    p(21.8f, 9f).x, p(21.8f, 9f).y,
-                    p(21.2f, 15.1f).x, p(21.2f, 15.1f).y,
-                    p(16f, 14.7f).x, p(16f, 14.7f).y
-                )
-            }
-            drawPath(handle, c, style = stroke)
-            val steam = Path().apply {
-                moveTo(p(9.2f, 5f).x, p(9.2f, 5f).y)
-                cubicTo(
-                    p(7.8f, 3.5f).x, p(7.8f, 3.5f).y,
-                    p(10.4f, 2.8f).x, p(10.4f, 2.8f).y,
-                    p(9f, 1.4f).x, p(9f, 1.4f).y
-                )
-                moveTo(p(13.6f, 5f).x, p(13.6f, 5f).y)
-                cubicTo(
-                    p(12.2f, 3.5f).x, p(12.2f, 3.5f).y,
-                    p(14.8f, 2.8f).x, p(14.8f, 2.8f).y,
-                    p(13.4f, 1.4f).x, p(13.4f, 1.4f).y
-                )
-            }
-            drawPath(steam, c, style = Stroke(width = stroke.width * 0.8f, cap = stroke.cap, join = stroke.join))
-        }
-    }
+    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.brewkin.beanbook.R.drawable.dock_maker),
+        null, modifier, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(color))
 
 @Composable
 fun BookIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->

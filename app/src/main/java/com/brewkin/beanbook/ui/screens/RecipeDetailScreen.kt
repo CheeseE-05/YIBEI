@@ -1,7 +1,12 @@
 package com.brewkin.beanbook.ui.screens
 
 import android.content.Intent
+import androidx.compose.foundation.Image
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
+import com.brewkin.beanbook.R
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +38,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
+import com.brewkin.beanbook.ui.components.frostPanel
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -47,8 +54,9 @@ import com.brewkin.beanbook.data.status
 import com.brewkin.beanbook.ui.components.BackIcon
 import com.brewkin.beanbook.ui.components.ChevronRightIcon
 import com.brewkin.beanbook.ui.components.CircleIconButton
-import com.brewkin.beanbook.ui.components.HyperBottomActionBar
 import com.brewkin.beanbook.ui.components.CupDisplay
+import com.brewkin.beanbook.ui.components.HyperBottomActionBar
+import com.brewkin.beanbook.ui.components.LocalBackdropHaze
 import com.brewkin.beanbook.ui.components.MoreIcon
 import com.brewkin.beanbook.ui.components.Overline
 import com.brewkin.beanbook.ui.components.PrimaryButton
@@ -66,7 +74,10 @@ import com.brewkin.beanbook.ui.theme.hexColor
 import com.brewkin.beanbook.ui.theme.ratingText
 import com.brewkin.beanbook.ui.theme.toDateLabel
 import com.brewkin.beanbook.ui.theme.toTimeLabel
+import com.brewkin.beanbook.ui.components.readingWindow
+import com.brewkin.beanbook.ui.components.lens
 import java.util.Locale
+
 
 @Composable
 fun RecipeDetailScreen(
@@ -83,7 +94,6 @@ fun RecipeDetailScreen(
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
-    val tint = lerp(BrewColors.PaperSoft, blendedColor(recipe.layers), 0.18f)
 
     fun share() {
         val text = buildString {
@@ -115,173 +125,45 @@ fun RecipeDetailScreen(
             .background(BrewColors.Paper)
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().statusBarsPadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 132.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .readingWindow(hasActions = true),
+            contentPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircleIconButton(
-                        onClick = onBack,
-                        description = "返回",
-                        background = BrewColors.Card,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BrewColors.LineSoft)
-                    ) { BackIcon(Modifier.size(18.dp), BrewColors.Ink) }
-                    Spacer(Modifier.weight(1f))
-                    CircleIconButton(
-                        onClick = { share() },
-                        description = "分享这一杯",
-                        background = BrewColors.Card,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BrewColors.LineSoft)
-                    ) { ShareIcon(Modifier.size(18.dp), BrewColors.Ink) }
-                    Spacer(Modifier.width(8.dp))
-                    Box {
-                        CircleIconButton(
-                            onClick = { showMore = true },
-                            description = "更多",
-                            background = BrewColors.Card,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, BrewColors.LineSoft)
-                        ) { MoreIcon(Modifier.size(18.dp), BrewColors.Ink) }
-                        DropdownMenu(
-                            expanded = showMore,
-                            onDismissRequest = { showMore = false },
-                            containerColor = BrewColors.Card
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("编辑配方", color = BrewColors.InkSoft) },
-                                onClick = {
-                                    showMore = false
-                                    onEdit()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("制作宣传卡片", color = BrewColors.InkSoft) },
-                                onClick = {
-                                    showMore = false
-                                    onMakeCard()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("发送配方文件（离线）", color = BrewColors.InkSoft) },
-                                onClick = {
-                                    showMore = false
-                                    onShareFile()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("删除这一杯", color = BrewColors.Brown) },
-                                onClick = {
-                                    showMore = false
-                                    confirmDelete = true
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(338.dp)
-                        .clip(RoundedCornerShape(30.dp))
-                        .background(tint),
-                    contentAlignment = Alignment.Center
-                ) {
-                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.32f),
-                            radius = size.minDimension * 0.37f,
-                            center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.52f)
-                        )
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.18f),
-                            radius = size.minDimension * 0.18f,
-                            center = androidx.compose.ui.geometry.Offset(size.width * 0.23f, size.height * 0.2f)
-                        )
-                        drawCircle(
-                            color = BrewColors.Lime.copy(alpha = 0.12f),
-                            radius = size.minDimension * 0.08f,
-                            center = androidx.compose.ui.geometry.Offset(size.width * 0.82f, size.height * 0.78f)
-                        )
-                    }
-                    CupDisplay(
-                        layers = recipe.layers,
-                        mixed = recipe.stirred,
-                        normalizeFill = true,
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 16.dp)
-                    )
-                    Row(
-                        modifier = Modifier.align(Alignment.TopStart).padding(14.dp)
-                    ) {
-                        TagPill(
-                            "RECIPE",
-                            background = BrewColors.Card.copy(alpha = 0.8f),
-                            foreground = BrewColors.InkSoft,
-                            dotColor = BrewColors.Lime
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(14.dp)
-                            .clip(CircleShape)
-                            .background(BrewColors.Card.copy(alpha = 0.8f))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            recipe.createdAt.toDateLabel(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = BrewColors.InkSoft
-                        )
-                    }
-                }
-            }
-            item {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Overline(recipe.createdAt.toTimeLabel())
-                        Spacer(Modifier.width(8.dp))
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("${recipe.createdAt.toDateLabel()}  ·  ${recipe.createdAt.toTimeLabel()}", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = BrewColors.InkSoft)
                         RatingBeans(recipe.rating, filledColor = BrewColors.Ink)
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            ratingText(recipe.rating),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = BrewColors.Muted
-                        )
+                        Text(ratingText(recipe.rating), style = MaterialTheme.typography.labelSmall, color = BrewColors.InkSoft)
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        recipe.name,
-                        style = MaterialTheme.typography.displayMedium,
-                        color = BrewColors.Ink
-                    )
-                    Spacer(Modifier.height(7.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (recipe.beanName.isBlank()) "未记豆子" else recipe.beanName,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = BrewColors.Muted
-                        )
-                        if (bean != null) {
-                            Spacer(Modifier.width(3.dp))
-                            ChevronRightIcon(
-                                Modifier
-                                    .size(12.dp)
-                                    .clickable { onOpenBean(bean.id) },
-                                BrewColors.Muted
-                            )
+                    CupDisplay(recipe.layers, recipe.stirred, Modifier.fillMaxWidth().height(222.dp),
+                        capacity = recipe.resolvedCapacity, glass = recipe.glass)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            recipe.price?.let { Text("¥$it", style = MaterialTheme.typography.titleSmall, color = BrewColors.Forest) }
+                            Text(recipe.name, fontSize = 29.sp, style = MaterialTheme.typography.headlineMedium, color = BrewColors.Ink)
+                            Row(Modifier.clickable(enabled = bean != null) { bean?.let { onOpenBean(it.id) } }, verticalAlignment = Alignment.CenterVertically) {
+                                Text(recipe.beanName.ifBlank { "未记豆子" }, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall, color = BrewColors.Muted)
+                                if (bean != null) ChevronRightIcon(Modifier.size(12.dp), BrewColors.Muted)
+                            }
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Text("·", color = BrewColors.MutedLight)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "用豆 ${recipe.beanGrams}g",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = BrewColors.Muted
-                        )
+                        Text("${recipe.totalGrams} g", fontSize = 23.sp, fontWeight = FontWeight.SemiBold, color = BrewColors.Ink)
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Column(Modifier.fillMaxWidth().frostPanel(25.dp, BrewColors.Sky).padding(17.dp),
+                        verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            RecipeStat("${recipe.resolvedCapacity}g", "杯容量", Modifier.weight(1f))
+                            RecipeStat("${recipe.beanGrams}g", "用豆", Modifier.weight(1f))
+                            RecipeStat("${recipe.layers.size} 层", "层数", Modifier.weight(1f))
+                            RecipeStat(String.format(Locale.US, "%.1f", recipe.rating.toDouble()), "评分", Modifier.weight(1f))
+                        }
+                        Box(Modifier.fillMaxWidth().height(4.dp).background(BrewColors.LineSoft, CircleShape)) {
+                            Box(Modifier.fillMaxWidth((recipe.totalGrams.toFloat() / recipe.resolvedCapacity.coerceAtLeast(1)).coerceIn(0f, 1f))
+                                .height(4.dp).background(BrewColors.LimeDeep, CircleShape))
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         TagPill(recipe.mouthfeel, background = BrewColors.Card, dotColor = BrewColors.ButterDeep)
                         TagPill(recipe.sweetness, background = BrewColors.Card, dotColor = BrewColors.RoseDeep)
@@ -292,74 +174,35 @@ fun RecipeDetailScreen(
                 }
             }
             item {
-                SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.Card) {
-                    Row(Modifier.padding(vertical = 16.dp)) {
-                        RecipeStat("${recipe.totalGrams}g", "总量", Modifier.weight(1f))
-                        RecipeStat("${recipe.layers.size}", "层数", Modifier.weight(1f))
-                        RecipeStat("${recipe.beanGrams}g", "用豆", Modifier.weight(1f))
-                        RecipeStat("${String.format(Locale.US, "%.1f", recipe.rating.toDouble())}", "评分", Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().frostPanel(26.dp, BrewColors.LimeSoft).clickable(onClick = onMakeCard)
+                    .padding(horizontal = 15.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.tasting_pass), null, Modifier.size(55.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("制作随杯卡", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = BrewColors.Ink)
+                        Text("AI 文案、插画与打印", fontSize = 12.sp, color = BrewColors.InkSoft)
+                    }
+                    Box(Modifier.size(34.dp).lens(CircleShape, raised = true), contentAlignment = Alignment.Center) {
+                        Text("↗", color = BrewColors.Ink, fontSize = 18.sp)
                     }
                 }
             }
             item {
-                SectionHeading("配方层次", overline = "LAYER BY LAYER")
-            }
-            items(recipe.layers.size) { index ->
-                val layer = recipe.layers[index]
-                val percent = if (recipe.totalGrams == 0) 0 else layer.grams * 100 / recipe.totalGrams
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = BrewColors.Card,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BrewColors.LineSoft)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier
-                                .size(12.dp)
-                                .clip(CircleShape)
-                                .background(layer.colorHex.hexColor())
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                layer.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = BrewColors.Ink
-                            )
-                            Spacer(Modifier.height(5.dp))
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(3.dp)
-                                    .clip(CircleShape)
-                                    .background(BrewColors.LineSoft)
-                            ) {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth(layer.grams.toFloat() / recipe.totalGrams.coerceAtLeast(1))
-                                        .height(3.dp)
-                                        .clip(CircleShape)
-                                        .background(layer.colorHex.hexColor().copy(alpha = 0.72f))
-                                )
-                            }
+                Column(Modifier.fillMaxWidth().frostPanel(26.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("配方层次", Modifier.weight(1f), fontSize = 18.sp, color = BrewColors.Ink, fontWeight = FontWeight.Bold)
+                        Text("${recipe.totalGrams} g", fontSize = 16.sp, color = BrewColors.Ink, fontWeight = FontWeight.Bold)
+                    }
+                    RatioRibbon(recipe)
+                    recipe.layers.forEachIndexed { index, layer ->
+                        val percent = layer.grams * 100 / recipe.totalGrams.coerceAtLeast(1)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text((index + 1).toString().padStart(2, '0'), fontSize = 11.sp, color = BrewColors.Muted)
+                            Box(Modifier.size(12.dp).lens(CircleShape, layer.colorHex.hexColor()).border(1.dp, BrewColors.Ink.copy(alpha = .12f), CircleShape))
+                            Text(layer.name, Modifier.weight(1f), fontSize = 14.sp, color = BrewColors.Ink)
+                            Text("${layer.grams}g", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = BrewColors.Ink)
+                            Text("$percent%", Modifier.width(42.dp), fontSize = 12.sp, color = BrewColors.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                         }
-                        Spacer(Modifier.width(14.dp))
-                        Text(
-                            "${layer.grams}g",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = BrewColors.InkSoft
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "$percent%",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = BrewColors.MutedLight,
-                            modifier = Modifier.width(30.dp)
-                        )
                     }
                 }
             }
@@ -367,7 +210,7 @@ fun RecipeDetailScreen(
                 item {
                     SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.LimeSoft.copy(alpha = 0.55f), border = null) {
                         Column(Modifier.padding(18.dp)) {
-                            Overline("TASTING NOTE", color = BrewColors.Forest)
+                            Overline("品鉴笔记", color = BrewColors.Forest)
                             Spacer(Modifier.height(7.dp))
                             Text(
                                 recipe.notes,
@@ -386,25 +229,16 @@ fun RecipeDetailScreen(
                 item {
                     Surface(
                         onClick = { onOpenBean(beanForSection.id) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .frostPanel(22.dp),
                         shape = RoundedCornerShape(22.dp),
-                        color = BrewColors.Card,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BrewColors.LineSoft)
+                        color = Color.Transparent,
+                        border = null
                     ) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                Modifier
-                                    .size(46.dp)
-                                    .clip(CircleShape)
-                                    .background(beanForSection.status().bgHex.hexColor()),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    beanForSection.name.take(1),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = beanForSection.status().inkHex.hexColor()
-                                )
-                            }
+                            com.brewkin.beanbook.ui.components.BeanPlaceholder(beanForSection, Modifier.size(50.dp, 56.dp))
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
@@ -432,38 +266,6 @@ fun RecipeDetailScreen(
                 }
             }
             item {
-                Surface(
-                    onClick = onMakeCard,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    color = BrewColors.Card,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BrewColors.LineSoft)
-                ) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(BrewColors.LimeSoft),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("▣", style = MaterialTheme.typography.titleLarge, color = BrewColors.Forest)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("宣传卡片", style = MaterialTheme.typography.titleLarge, color = BrewColors.Ink)
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                "做一张横版宣传卡片，可 AI 生成文案",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = BrewColors.Muted
-                            )
-                        }
-                        ChevronRightIcon(Modifier.size(14.dp), BrewColors.Muted)
-                    }
-                }
-            }
-            item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -480,7 +282,76 @@ fun RecipeDetailScreen(
             }
         }
 
-        HyperBottomActionBar(modifier = Modifier.align(Alignment.BottomCenter)) {
+        Row(
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().height(48.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircleIconButton(
+                onClick = onBack,
+                description = "返回",
+                background = Color.Transparent,
+                border = null
+            ) { BackIcon(Modifier.size(18.dp), BrewColors.Ink) }
+            Text("配方详情", Modifier.weight(1f).padding(start = 9.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = BrewColors.Ink)
+            CircleIconButton(onClick = onEdit, description = "编辑配方", background = BrewColors.Lime, border = null) {
+                com.brewkin.beanbook.ui.components.EditIcon(Modifier.size(18.dp), BrewColors.InkSolid)
+            }
+            Spacer(Modifier.width(6.dp))
+            CircleIconButton(
+                onClick = { share() },
+                description = "分享这一杯",
+                background = Color.Transparent,
+                border = null
+            ) { ShareIcon(Modifier.size(18.dp), BrewColors.Ink) }
+            Spacer(Modifier.width(2.dp))
+            Box {
+                CircleIconButton(
+                    onClick = { showMore = true },
+                    description = "更多",
+                    background = Color.Transparent,
+                    border = null
+                ) { MoreIcon(Modifier.size(18.dp), BrewColors.Ink) }
+                DropdownMenu(
+                    expanded = showMore,
+                    onDismissRequest = { showMore = false },
+                    containerColor = BrewColors.Card.copy(alpha = 1f)
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("编辑配方", color = BrewColors.InkSoft) },
+                        onClick = {
+                            showMore = false
+                            onEdit()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("制作随杯卡", color = BrewColors.InkSoft) },
+                        onClick = {
+                            showMore = false
+                            onMakeCard()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("发送配方文件（离线）", color = BrewColors.InkSoft) },
+                        onClick = {
+                            showMore = false
+                            onShareFile()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("删除这一杯", color = BrewColors.Brown) },
+                        onClick = {
+                            showMore = false
+                            confirmDelete = true
+                        }
+                    )
+                }
+            }
+        }
+
+        HyperBottomActionBar(
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
             SecondaryButton("分享", { share() }, Modifier.weight(1f))
             SecondaryButton("编辑", onEdit, Modifier.weight(1f))
             PrimaryButton("再调一杯", onRepeat, Modifier.weight(1.5f))
@@ -490,7 +361,7 @@ fun RecipeDetailScreen(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = BrewColors.Card,
+            containerColor = BrewColors.Card.copy(alpha = 1f),
             title = { Text("删除这一杯？", color = BrewColors.Ink) },
             text = { Text("删除后会从目录消失；豆仓里的豆子不会恢复。", color = BrewColors.Muted) },
             confirmButton = {
@@ -507,17 +378,20 @@ fun RecipeDetailScreen(
 }
 
 @Composable
-private fun RecipeStat(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            value,
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontFamily = DMMono,
-                fontWeight = FontWeight.Medium
-            ),
-            color = BrewColors.Ink
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = BrewColors.Muted)
+private fun RecipeStat(value: String, label: String, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(value, fontSize = if (value.length > 5) 14.sp else 17.sp, fontWeight = FontWeight.SemiBold, color = BrewColors.Ink, maxLines = 1)
+        Text(label, fontSize = 11.sp, color = BrewColors.InkSoft)
+    }
+}
+
+@Composable
+internal fun RatioRibbon(recipe: Recipe, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(BrewColors.Ink.copy(alpha = .08f))
+        .border(.8.dp, BrewColors.Ink.copy(alpha = .08f), CircleShape)) {
+        recipe.layers.filter { it.grams > 0 }.forEach { layer ->
+            Box(Modifier.weight(layer.grams.toFloat()).height(12.dp).padding(end = 1.dp)
+                .background(layer.colorHex.hexColor(), RoundedCornerShape(3.dp)))
+        }
     }
 }

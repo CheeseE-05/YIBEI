@@ -48,59 +48,59 @@ data class BrewPalette(
 )
 
 private val LightPalette = BrewPalette(
-    paper = Color(0xFFEDECE7),
-    paperSoft = Color(0xFFF3F2EE),
-    card = Color(0xFFFBFAF7),
-    cardPure = Color(0xFFFFFFFF),
-    ink = Color(0xFF26231F),
-    inkSolid = Color(0xFF26231F),
-    inkSoft = Color(0xFF48433C),
-    muted = Color(0xFF8E897E),
-    mutedLight = Color(0xFFB4AFA4),
-    line = Color(0xFFDFDCD3),
-    lineSoft = Color(0xFFE9E6DF),
-    highlight = Color(0xFFEEEDE8),
-    lime = Color(0xFFA3CD39),
-    limeDeep = Color(0xFF7FA51D),
-    limeSoft = Color(0xFFEAF2CE),
-    butter = Color(0xFFF3E8BE),
-    butterDeep = Color(0xFFD7BC62),
-    rose = Color(0xFFF0DEDA),
-    roseDeep = Color(0xFFB77A6A),
-    sky = Color(0xFFDDE9EF),
-    skyDeep = Color(0xFF6E8F9D),
-    peach = Color(0xFFF1E3C9),
-    forest = Color(0xFF4E5B31),
-    brown = Color(0xFF6B4A33),
-    dark = Color(0xFF1F1D1A)
+    paper = Color(0x12F7F6F2),
+    paperSoft = Color(0xFFEDEBE6),
+    card = Color(0xDCFFFFFF),
+    cardPure = Color(0xDCFFFFFF),
+    ink = Color(0xFF24211E),
+    inkSolid = Color(0xFF24211E),
+    inkSoft = Color(0xFF524C46),
+    muted = Color(0xFF736D66),
+    mutedLight = Color(0xFF89837A),
+    line = Color(0xFFDDDAD5),
+    lineSoft = Color(0xFFEAE6DF),
+    highlight = Color(0xFFE5E6EC),
+    lime = Color(0xFFFF904E),
+    limeDeep = Color(0xFFB04412),
+    limeSoft = Color(0xFFFFE3CD),
+    butter = Color(0xFFFFF2BE),
+    butterDeep = Color(0xFFC99534),
+    rose = Color(0xFFFCDCE0),
+    roseDeep = Color(0xFFB35269),
+    sky = Color(0xFFDBEEE6),
+    skyDeep = Color(0xFF367D83),
+    peach = Color(0xFFFBE4D3),
+    forest = Color(0xFF873616),
+    brown = Color(0xFF824930),
+    dark = Color(0xFF24211E)
 )
 
 private val DarkPalette = BrewPalette(
-    paper = Color(0xFF141417),
-    paperSoft = Color(0xFF1C1B20),
-    card = Color(0xFF222126),
-    cardPure = Color(0xFF26252B),
-    ink = Color(0xFFF3F1EC),
-    inkSolid = Color(0xFF26231F),
-    inkSoft = Color(0xFFD6D2C8),
-    muted = Color(0xFFA29D92),
-    mutedLight = Color(0xFF79746B),
-    line = Color(0xFF3B3941),
-    lineSoft = Color(0xFF322F37),
-    highlight = Color(0xFF32313A),
-    lime = Color(0xFFB7DA4E),
-    limeDeep = Color(0xFF9CC22F),
-    limeSoft = Color(0xFF2E3A1B),
-    butter = Color(0xFF3B3220),
-    butterDeep = Color(0xFFE3C877),
-    rose = Color(0xFF3A2825),
-    roseDeep = Color(0xFFD79A8A),
-    sky = Color(0xFF1F2C33),
-    skyDeep = Color(0xFF9FC0CD),
-    peach = Color(0xFF3A2F1F),
-    forest = Color(0xFFC4D8A3),
-    brown = Color(0xFFD2A585),
-    dark = Color(0xFF0E0D10)
+    paper = Color(0x12151515),
+    paperSoft = Color(0xFF24211E),
+    card = Color(0xDC302E2B),
+    cardPure = Color(0xDC302E2B),
+    ink = Color(0xFFF6F6F8),
+    inkSolid = Color(0xFF24211E),
+    inkSoft = Color(0xFFD8D9E1),
+    muted = Color(0xFFB0B1BE),
+    mutedLight = Color(0xFF9596A2),
+    line = Color(0xFF41434C),
+    lineSoft = Color(0xFF353640),
+    highlight = Color(0xFF383941),
+    lime = Color(0xFFFF904E),
+    limeDeep = Color(0xFFFFA673),
+    limeSoft = Color(0xFF54331E),
+    butter = Color(0xFF453822),
+    butterDeep = Color(0xFFEBCB78),
+    rose = Color(0xFF482D38),
+    roseDeep = Color(0xFFEC9DA9),
+    sky = Color(0xFF253934),
+    skyDeep = Color(0xFF91D8D4),
+    peach = Color(0xFF423229),
+    forest = Color(0xFFFFD5B0),
+    brown = Color(0xFFE7AF85),
+    dark = Color(0xFF101114)
 )
 
 /**
@@ -229,13 +229,13 @@ private val AppTypography = Typography(
         fontWeight = FontWeight.Medium,
         fontSize = 10.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.9.sp
+        letterSpacing = 0.45.sp
     ),
     labelSmall = TextStyle(
         fontFamily = DMMono,
         fontWeight = FontWeight.Normal,
-        fontSize = 9.sp,
-        lineHeight = 13.sp,
+        fontSize = 10.sp,
+        lineHeight = 14.sp,
         letterSpacing = 0.6.sp
     )
 )
@@ -251,8 +251,8 @@ private val AppShapes = Shapes(
 private fun buildScheme(palette: BrewPalette, dark: Boolean): ColorScheme {
     val base = if (dark) {
         darkColorScheme(
-            primary = palette.lime,
-            onPrimary = palette.inkSolid,
+            primary = palette.limeDeep,
+            onPrimary = if (dark) palette.inkSolid else Color.White,
             primaryContainer = palette.limeSoft,
             onPrimaryContainer = palette.ink,
             secondary = palette.brown,
@@ -274,8 +274,8 @@ private fun buildScheme(palette: BrewPalette, dark: Boolean): ColorScheme {
         )
     } else {
         lightColorScheme(
-            primary = palette.lime,
-            onPrimary = palette.inkSolid,
+            primary = palette.limeDeep,
+            onPrimary = if (dark) palette.inkSolid else Color.White,
             primaryContainer = palette.limeSoft,
             onPrimaryContainer = palette.ink,
             secondary = palette.brown,

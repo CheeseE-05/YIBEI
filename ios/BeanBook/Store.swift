@@ -163,6 +163,16 @@ final class AppStore: ObservableObject {
 
     // MARK: - Maker
 
+    func setCup(_ grams: Int, glass: GlassStyle) {
+        guard cupRange.contains(grams), grams >= draft.totalGrams else { return }
+        draft.capacity = grams
+        draft.glass = glass
+        if !isEditingRecipe {
+            UserDefaults.standard.set(grams, forKey: "cupCapacityGrams")
+            UserDefaults.standard.set(glass.rawValue, forKey: "glassStyle")
+        }
+    }
+
     func selectBean(_ id: String?) {
         draft.beanId = id
     }
@@ -209,7 +219,7 @@ final class AppStore: ObservableObject {
         let other = draft.layers.enumerated().reduce(0) { partial, item in
             item.offset == index ? partial : partial + item.element.grams
         }
-        draft.layers[index].grams = min(max(grams, 1), max(CUP_CAPACITY - other, 1))
+        draft.layers[index].grams = min(max(grams, 1), max(draft.capacity - other, 1))
         draft.stirred = false
     }
 
@@ -222,7 +232,7 @@ final class AppStore: ObservableObject {
     func loadRecipeIntoDraft(_ recipe: Recipe) {
         // 「再调一杯」是复制一杯新的，不进入编辑态。
         editingRecipeID = nil
-        draft = MakerDraft(layers: recipe.layers, beanId: recipe.beanId, stirred: recipe.stirred)
+        draft = MakerDraft(layers: recipe.layers, beanId: recipe.beanId, stirred: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass)
     }
 
     // MARK: - 编辑配方
@@ -235,7 +245,7 @@ final class AppStore: ObservableObject {
     /// 进入编辑态：把配方载入调一杯的 draft，并记住正在编辑哪一杯。
     func beginEditingRecipe(_ recipe: Recipe) {
         editingRecipeID = recipe.id
-        draft = MakerDraft(layers: recipe.layers, beanId: recipe.beanId, stirred: recipe.stirred)
+        draft = MakerDraft(layers: recipe.layers, beanId: recipe.beanId, stirred: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass)
     }
 
     /// 退出编辑态：不写库，原配方保持不动；draft 恢复成一杯新的。
@@ -283,7 +293,9 @@ final class AppStore: ObservableObject {
             beanGrams: max(beanGrams, 0),
             stirred: draft.stirred,
             createdAt: nowMillis(),
-            price: (price ?? 0) > 0 ? price : nil
+            price: (price ?? 0) > 0 ? price : nil,
+            cupCapacity: draft.capacity,
+            glassStyle: draft.glass.rawValue
         )
         data.recipes.insert(recipe, at: 0)
         if let beanId, let index = data.beans.firstIndex(where: { $0.id == beanId }) {
@@ -326,6 +338,8 @@ final class AppStore: ObservableObject {
         recipe.beanGrams = max(beanGrams, 0)
         recipe.price = (price ?? 0) > 0 ? price : nil
         recipe.stirred = draft.stirred
+        recipe.cupCapacity = draft.capacity
+        recipe.glassStyle = draft.glass.rawValue
         data.recipes[index] = recipe
         editingRecipeID = nil
         save()

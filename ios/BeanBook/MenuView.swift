@@ -57,36 +57,37 @@ struct MenuView: View {
 
     var body: some View {
         AdaptivePage(maxWidth: 920) {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
                 header
                 summary
-                dataCard
-                SectionHeading(title: "配方目录", overline: "RECIPE BOOK")
                 filters
                 if recipes.isEmpty {
                     EmptyState(
-                        title: store.data.recipes.isEmpty ? "菜单还是空的" : "这个筛选下还没有",
+                        title: store.data.recipes.isEmpty ? "日记还是空的" : "这个筛选下还没有",
                         message: store.data.recipes.isEmpty
                             ? "调好的每一杯都会自动收进这里，像一本慢慢写厚的咖啡日记。"
                             : "换一个筛选条件，或者去调一杯新的。",
                         actionTitle: "去调一杯",
                         action: onMake
                     )
-                    .background(C.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 28))
+                    .frostPanel(28)
                 } else {
                     ForEach(grouped) { group in
                         dayHeader(group.id, count: group.recipes.count)
                         ForEach(group.recipes) { recipe in
-                            HStack(spacing: 8) {
-                                Button {
-                                    onOpenRecipe(recipe.id)
-                                } label: {
-                                    MenuRecipeCard(recipe: recipe)
+                            VStack(alignment: .leading, spacing: 9) {
+                                Button { onOpenRecipe(recipe.id) } label: { MenuRecipeCard(recipe: recipe) }
+                                    .buttonStyle(.plain)
+                                HStack {
+                                    Text(recipe.dateTitle).font(.mono(11)).foregroundStyle(C.muted)
+                                    Spacer()
+                                    Button { onOpenPromoCard(recipe.id) } label: {
+                                        HStack(spacing: 5) { Image("tasting_pass").resizable().frame(width: 26, height: 26); Text("制作随杯卡") }
+                                            .font(.system(size: 12, weight: .medium)).padding(.horizontal, 12).frame(height: 35)
+                                            .foregroundStyle(C.ink).liquidGlassSurface(in: Capsule(), interactive: true)
+                                    }.buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
-                                promoCardButton(recipe)
-                            }
+                            }.padding(18).frostPanel(27, color: recipe.stirred ? C.peach : C.sky)
                         }
                     }
                     footer
@@ -97,135 +98,53 @@ struct MenuView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 5) {
-                Overline(text: "THE MENU")
-                Text("菜单")
-                    .font(.display(34))
-                    .foregroundStyle(C.ink)
-                Text("配方目录、设置与数据备份，还有离线分享。")
-                    .font(.system(size: 13))
-                    .foregroundStyle(C.muted)
-            }
+        HStack {
+            Text("配方日记").font(.display(30)).foregroundStyle(C.ink)
             Spacer()
-            Text("\(store.data.recipes.count) 杯")
-                .font(.system(size: 12))
-                .foregroundStyle(C.muted)
+            Button(action: onOpenSettings) {
+                Label("设置与数据", systemImage: "slider.horizontal.3")
+                    .font(.system(size: 13, weight: .medium)).foregroundStyle(C.ink)
+                    .padding(.horizontal, 15).frame(height: 42)
+                    .liquidGlassSurface(in: Capsule(), interactive: true)
+            }.buttonStyle(.plain)
         }
     }
 
     private var summary: some View {
-        BrewCard {
-            VStack(alignment: .leading, spacing: 13) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Overline(text: "EDITION · \(monthTitle())", color: C.forest)
-                        Text("一共 \(store.data.recipes.count) 杯")
-                            .font(.system(size: 25, weight: .semibold))
-                            .foregroundStyle(C.ink)
-                        Text(store.data.recipes.isEmpty ? "等第一杯落笔" : "每一杯都比上一杯更懂你一点")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(C.muted)
-                    }
-                    Spacer()
-                    ZStack {
-                        Circle().fill(C.limeSoft).frame(width: 52, height: 52)
-                        Image(systemName: "cup.and.saucer")
-                            .font(.system(size: 23, weight: .medium))
-                            .foregroundStyle(C.forest)
-                    }
-                }
-                HStack {
-                    SummaryCell(value: average == 0 ? "—" : String(format: "%.1f", average), label: "平均评分")
-                    SummaryDivider()
-                    SummaryCell(value: "\(Set(store.data.recipes.compactMap(\.beanId)).count)", label: "用过的豆子")
-                    SummaryDivider()
-                    SummaryCell(value: "\(monthCount)", label: "本月手记")
-                }
-            }
-            .padding(18)
-        }
+        let rating = average == 0 ? "—" : String(format: "%.1f", average)
+        return HStack(spacing: 0) {
+            summaryValue("共计", "\(store.data.recipes.count) 杯")
+            summaryValue("本月", "\(monthCount) 杯")
+            summaryValue("均分", rating)
+            summaryValue("咖啡豆", "\(Set(store.data.recipes.compactMap(\.beanId)).count) 支")
+        }.padding(.vertical,14).frostPanel(24,color:C.peach)
     }
 
-    private var dataCard: some View {
-        Button(action: onOpenSettings) {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle().fill(C.limeSoft).frame(width: 44, height: 44)
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(C.forest)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("设置与数据")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(C.ink)
-                    Text("AI API · 黑暗模式 · 数据备份 · 关于")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(C.muted)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(C.muted)
-            }
-            .padding(18)
-            .background(C.card)
-            .clipShape(RoundedRectangle(cornerRadius: 24))
-            .overlay {
-                RoundedRectangle(cornerRadius: 24).stroke(C.lineSoft, lineWidth: 1)
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// 菜单里每杯配方右侧的「宣传卡片」入口（1.2 新增）。
-    private func promoCardButton(_ recipe: Recipe) -> some View {
-        Button {
-            onOpenPromoCard(recipe.id)
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: "rectangle.portrait.on.rectangle.portrait")
-                    .font(.system(size: 15, weight: .medium))
-                Text("卡片")
-                    .font(.system(size: 9, weight: .medium))
-            }
-            .foregroundStyle(C.forest)
-            .frame(width: 48)
-            .frame(maxHeight: .infinity)
-            .background(C.limeSoft.opacity(0.85))
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(C.lime.opacity(0.35), lineWidth: 1)
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("制作宣传卡片")
+    private func summaryValue(_ name: String, _ value: String) -> some View {
+        VStack(spacing:5) {
+            Text(value).font(.mono(19, weight: .semibold)).foregroundStyle(C.ink).lineLimit(1).minimumScaleFactor(0.65)
+            Text(name).font(.system(size:11)).foregroundStyle(C.inkSoft)
+        }.frame(maxWidth:.infinity)
     }
 
     private var filters: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(MenuFilter.allCases) { item in
-                    SelectableChip(title: item.label, selected: filter == item) {
-                        filter = item
-                    }
-                }
+        Picker("配方筛选", selection: $filter) {
+            ForEach(MenuFilter.allCases) { item in
+                Text(item.label).tag(item)
             }
-        }
+        }.pickerStyle(.segmented)
     }
 
     private func dayHeader(_ date: Date, count: Int) -> some View {
         HStack(spacing: 7) {
             Text(dayTitle(date))
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(C.inkSoft)
             Text("\(count) 杯")
                 .font(.mono(9))
                 .foregroundStyle(C.mutedLight)
             Spacer()
-            Rectangle().fill(C.line).frame(width: 20, height: 1)
+
         }
         .padding(.top, 8)
     }
@@ -261,77 +180,29 @@ struct MenuView: View {
     }
 }
 
-private struct SummaryCell: View {
-    let value: String
-    let label: String
-    var body: some View {
-        VStack(spacing: 2) {
-            Text(value).font(.mono(17, weight: .medium)).foregroundStyle(C.ink)
-            Text(label).font(.system(size: 9.5)).foregroundStyle(C.muted)
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
-private struct SummaryDivider: View {
-    var body: some View { Rectangle().fill(C.lineSoft).frame(width: 1, height: 27) }
-}
-
 private struct MenuRecipeCard: View {
     let recipe: Recipe
-
     var body: some View {
-        HStack(spacing: 13) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 21).fill(C.paperSoft)
-                MiniCupView(layers: recipe.layers, mixed: recipe.stirred)
-                    .padding(10)
-            }
-            .frame(width: 78, height: 92)
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 7) {
-                    Overline(text: recipe.dateTitle)
-                    Spacer()
-                    if let price = recipe.price {
-                        Text("¥\(price)")
-                            .font(.mono(11, weight: .medium))
-                            .foregroundStyle(C.forest)
-                    }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                VStack(alignment:.leading,spacing: 9) {
                     BeanRating(rating: recipe.rating, size: 13)
-                }
-                Text(recipe.name)
-                    .font(.system(size: 15.5, weight: .semibold))
-                    .foregroundStyle(C.ink)
-                    .lineLimit(1)
-                HStack(spacing: 6) {
-                    Text(recipe.beanName.isEmpty ? "未记豆子" : recipe.beanName).lineLimit(1)
-                    MetaDot()
-                    Text("\(recipe.totalGrams)g · \(recipe.layers.count) 层")
-                }
-                .font(.system(size: 10.5))
-                .foregroundStyle(C.muted)
-                if !recipe.notes.isEmpty {
-                    Text(recipe.notes)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(C.inkSoft.opacity(0.7))
-                        .lineLimit(1)
-                }
+                    Text(recipe.name).font(.display(21)).tracking(-0.5).foregroundStyle(C.ink).lineLimit(2)
+                    Text(recipe.beanName.isEmpty ? "未记豆子" : recipe.beanName)
+                    HStack(spacing: 9) {
+                        Text("\(recipe.totalGrams)g  ·  \(recipe.layers.count) 层").font(.mono(13,weight:.medium))
+                        if let price = recipe.price { Text("¥\(price)").font(.mono(13)).foregroundStyle(C.forest) }
+                    }
+                    RatioRibbon(layers:recipe.layers)
+                    Text(recipe.layers.map(\.name).joined(separator:" / ")).lineLimit(2)
+                }.frame(maxWidth:.infinity,alignment:.leading).font(.system(size:12)).foregroundStyle(C.inkSoft)
+                MiniCupView(layers:recipe.layers,mixed:recipe.stirred,capacity:recipe.resolvedCapacity,glass:recipe.glass)
+                    .frame(width:112,height:140).shadow(color:.black.opacity(0.15), radius:9,y:7)
             }
-            Spacer(minLength: 2)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(C.mutedLight)
-        }
-        .padding(12)
-        .background(C.card)
-        .clipShape(RoundedRectangle(cornerRadius: 24))
-        .overlay {
-            RoundedRectangle(cornerRadius: 24).stroke(C.lineSoft, lineWidth: 1)
-        }
+            if !recipe.notes.isEmpty { Text(recipe.notes).font(.system(size: 13)).foregroundStyle(C.inkSoft).lineLimit(2) }
+        }.contentShape(Rectangle())
     }
 }
-
 
 private struct MenuDay: Identifiable {
     let id: Date

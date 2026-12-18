@@ -21,30 +21,28 @@ struct RecipeDetailView: View {
     private var recipe: Recipe { store.recipe(initialRecipe.id) ?? initialRecipe }
 
     private var bean: Bean? { store.bean(recipe.beanId) }
-    private var baseTint: Color {
-        let colors = recipe.layers.map { (Color(hex: $0.colorHex), Double($0.grams)) }
-        return Color.blend(colors).opacity(0.18)
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             topBar
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 17) {
                     cupCard
-                    titleBlock
-                    statsCard
                     promoCardEntry
-                    SectionHeading(title: "配方层次", overline: "LAYER BY LAYER")
-                    ForEach(Array(recipe.layers.indices), id: \.self) { index in
-                        layerRow(index)
-                    }
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack {
+                            Text("配方层次").font(.display(18)).foregroundStyle(C.ink)
+                            Spacer()
+                            Text("\(recipe.totalGrams) g").font(.mono(16, weight: .bold)).foregroundStyle(C.ink)
+                        }
+                        RatioRibbon(layers: recipe.layers)
+                        ForEach(Array(recipe.layers.indices), id: \.self) { index in layerRow(index) }
+                    }.padding(18).frostPanel(26)
                     if !recipe.notes.isEmpty { notesCard }
                     if let bean { beanCard(bean) }
                     Button {
                         confirmDelete = true
                     } label: {
-                        Text("从菜单删除这一杯")
+                        Text("删除这杯配方")
                             .font(.system(size: 11.5))
                             .foregroundStyle(C.muted)
                             .frame(maxWidth: .infinity)
@@ -54,14 +52,15 @@ struct RecipeDetailView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 4)
-                .padding(.bottom, 24)
+                .padding(.bottom, 94)
             }
         }
         .background(PaperBackground())
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .overlay(alignment: .bottom) {
             BottomActionBar {
                 HStack(spacing: 10) {
                     OutlineActionButton(title: "分享文件", action: shareRecipeFile)
+                    OutlineActionButton(title: "编辑", action: onEdit)
                     PrimaryActionButton(title: "再调一杯", action: onRepeat)
                 }
             }
@@ -75,7 +74,7 @@ struct RecipeDetailView: View {
             Button("删除", role: .destructive) { onDelete() }
             Button("再想想", role: .cancel) {}
         } message: {
-            Text("删除后会从菜单消失；豆仓里的豆子不会恢复。")
+            Text("删除后配方将从日记中移除，已用的咖啡豆不会退回豆仓。")
         }
         .alert("无法分享", isPresented: Binding(
             get: { errorMessage != nil },
@@ -93,6 +92,7 @@ struct RecipeDetailView: View {
             RoundIconButton(systemName: "chevron.left", accessibilityLabel: "返回") {
                 dismiss()
             }
+            Text("配方详情").font(.display(17)).foregroundStyle(C.ink)
             Spacer()
             RoundIconButton(
                 systemName: "pencil",
@@ -106,7 +106,7 @@ struct RecipeDetailView: View {
                 shareRecipeFile()
             }
             Menu {
-                Button("宣传卡片") { onPromoCard() }
+                Button("随杯卡") { onPromoCard() }
                 Button("编辑配方") { onEdit() }
                 Button("删除这一杯", role: .destructive) { confirmDelete = true }
             } label: {
@@ -114,9 +114,7 @@ struct RecipeDetailView: View {
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(C.ink)
                     .frame(width: 44, height: 44)
-                    .background(C.card)
-                    .clipShape(Circle())
-                    .overlay(Circle().stroke(C.lineSoft, lineWidth: 1))
+                    .liquidGlassSurface(in: Circle(), interactive: true)
             }
         }
         .padding(.horizontal, 20)
@@ -125,53 +123,56 @@ struct RecipeDetailView: View {
     }
 
     private var cupCard: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 32, style: .continuous)
-                .fill(C.paperSoft)
-            baseTint
-                .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-            Circle().fill(C.card.opacity(0.35)).frame(width: 250, height: 250)
-            CupCanvasView(layers: recipe.layers, mixed: recipe.stirred, normalized: true)
-                .padding(.horizontal, 34)
-                .padding(.vertical, 14)
-            VStack {
-                HStack {
-                    TagPill(title: "RECIPE", dot: C.lime)
-                    Spacer()
-                    Text(recipe.createdAt.date.dayLabel)
-                        .font(.mono(9))
-                        .foregroundStyle(C.inkSoft)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 6)
-                        .background(C.card.opacity(0.82))
-                        .clipShape(Capsule())
-                }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("\(recipe.createdAt.date.dayLabel)  ·  \(recipe.dateTitle)").font(.mono(12)).foregroundStyle(C.muted)
                 Spacer()
+                BeanRating(rating: recipe.rating, size: 14)
+                Text(ratingLabel).font(.system(size: 12)).foregroundStyle(C.inkSoft)
             }
-            .padding(12)
+            CupCanvasView(layers: recipe.layers, mixed: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass)
+                .frame(maxWidth: .infinity).frame(height: 222)
+                .shadow(color: .black.opacity(0.13), radius: 12, x: 5, y: 9)
+            HStack(alignment: .center) {
+                titleBlock
+                Spacer(minLength: 8)
+                Text("\(recipe.totalGrams) g").font(.mono(23, weight: .semibold)).foregroundStyle(C.ink)
+                    .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+            }
+            VStack(spacing: 13) {
+                HStack(spacing: 4) {
+                    metric("杯容量", "\(recipe.resolvedCapacity)g")
+                    metric("用豆", "\(recipe.beanGrams)g")
+                    metric("层数", "\(recipe.layers.count) 层")
+                    metric("评分", String(format: "%.1f", Double(recipe.rating)))
+                }
+                ProgressBar(value: Double(recipe.totalGrams) / Double(max(1, recipe.resolvedCapacity)), tint: C.limeDeep, height: 4)
+            }.padding(17).frostPanel(25, color: C.sky)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    TagPill(title: recipe.mouthfeel, background: C.card, dot: C.butterDeep)
+                    TagPill(title: recipe.sweetness, background: C.card, dot: C.roseDeep)
+                    if recipe.stirred { TagPill(title: "已搅拌", background: C.card, dot: C.limeDeep) }
+                }
+            }.scrollClipDisabled()
         }
-        .frame(height: 326)
+    }
+
+    private func metric(_ name: String, _ value: String) -> some View {
+        VStack(spacing: 5) {
+            Text(value).font(.mono(17, weight: .semibold)).foregroundStyle(C.ink)
+                .lineLimit(1).minimumScaleFactor(0.68)
+            Text(name).font(.system(size: 11)).foregroundStyle(C.inkSoft)
+        }.frame(maxWidth: .infinity)
     }
 
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Overline(text: recipe.dateTitle)
-                BeanRating(rating: recipe.rating, size: 15)
-                if let price = recipe.price {
-                    Text("¥\(price)")
-                        .font(.mono(12, weight: .medium))
-                        .foregroundStyle(C.forest)
-                }
-                Spacer()
-                Text(ratingLabel)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(C.muted)
-            }
+            if let price = recipe.price { Text("¥\(price)").font(.mono(13)).foregroundStyle(C.forest) }
             Text(recipe.name)
-                .font(.display(32))
+                .font(.display(29)).tracking(-0.7).fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(C.ink)
-            HStack(spacing: 7) {
+            VStack(alignment: .leading, spacing: 6) {
                 if let bean {
                     Button {
                         onOpenBean(bean.id)
@@ -189,111 +190,43 @@ struct RecipeDetailView: View {
                         .font(.system(size: 12.5))
                         .foregroundStyle(C.muted)
                 }
-                MetaDot()
-                Text("用豆 \(recipe.beanGrams)g")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(C.muted)
             }
-            HStack(spacing: 7) {
-                TagPill(title: recipe.mouthfeel, dot: C.butterDeep)
-                TagPill(title: recipe.sweetness, dot: C.roseDeep)
-                if recipe.stirred { TagPill(title: "已搅拌", dot: C.limeDeep) }
-            }
-            .padding(.top, 3)
         }
     }
 
-    /// 宣传卡片入口：随杯卡（1.2 新增）。
     private var promoCardEntry: some View {
         Button(action: onPromoCard) {
             HStack(spacing: 12) {
-                ZStack {
-                    Circle().fill(C.limeSoft).frame(width: 42, height: 42)
-                    Image(systemName: "rectangle.portrait.on.rectangle.portrait")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(C.forest)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("做一张宣传卡片")
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundStyle(C.ink)
-                    Text("随杯卡 · 可 AI 生成文案")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(C.muted)
+                Image("tasting_pass").resizable().scaledToFit().frame(width: 55, height: 55)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("制作随杯卡").font(.system(size: 16, weight: .semibold)).foregroundStyle(C.ink)
+                    Text("AI 文案、插画与打印").font(.system(size: 12)).foregroundStyle(C.inkSoft)
                 }
                 Spacer()
-                if recipe.promoCard != nil {
-                    TagPill(title: "已保存", dot: C.lime)
-                }
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(C.mutedLight)
-            }
-            .padding(14)
-            .background(C.card)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(C.lineSoft, lineWidth: 1)
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var statsCard: some View {
-        HStack {
-            RecipeStat(value: "\(recipe.totalGrams)g", label: "总量")
-            Divider().frame(height: 28)
-            RecipeStat(value: "\(recipe.layers.count)", label: "层数")
-            Divider().frame(height: 28)
-            RecipeStat(value: "\(recipe.beanGrams)g", label: "用豆")
-            Divider().frame(height: 28)
-            RecipeStat(value: String(format: "%.1f", Double(recipe.rating)), label: "评分")
-        }
-        .padding(.vertical, 15)
-        .background(C.card)
-        .clipShape(RoundedRectangle(cornerRadius: 23))
-        .overlay {
-            RoundedRectangle(cornerRadius: 23).stroke(C.lineSoft, lineWidth: 1)
-        }
+                if recipe.promoCard != nil { TagPill(title: "已保存", dot: C.lime) }
+                Image(systemName: "arrow.up.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(C.ink)
+                    .frame(width: 34, height: 34).liquidGlassSurface(in: Circle())
+            }.padding(.vertical, 11).padding(.horizontal, 15).frostPanel(26, color: C.limeSoft)
+        }.buttonStyle(.plain)
     }
 
     private func layerRow(_ index: Int) -> some View {
         let layer = recipe.layers[index]
-        let percent = recipe.totalGrams == 0 ? 0 : Int(Double(layer.grams) / Double(recipe.totalGrams) * 100)
+        let percent = layer.grams * 100 / max(1, recipe.totalGrams)
         return HStack(spacing: 10) {
-            Circle().fill(Color(hex: layer.colorHex)).frame(width: 12, height: 12)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(layer.name)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(C.ink)
-                ProgressBar(
-                    value: Double(layer.grams) / Double(max(recipe.totalGrams, 1)),
-                    tint: Color(hex: layer.colorHex).opacity(0.72),
-                    height: 3
-                )
-            }
+            Text(String(format: "%02d", index + 1)).font(.mono(11)).foregroundStyle(C.muted)
+            Circle().fill(Color(hex: layer.colorHex).gradient).frame(width: 12, height: 12)
+                .overlay(Circle().stroke(C.ink.opacity(0.12), lineWidth: 1))
+            Text(layer.name).font(.system(size: 14, weight: .medium)).foregroundStyle(C.ink)
             Spacer()
-            Text("\(layer.grams)g")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(C.inkSoft)
-            Text("\(percent)%")
-                .font(.mono(8))
-                .foregroundStyle(C.mutedLight)
-                .frame(width: 30, alignment: .trailing)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(C.card)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18).stroke(C.lineSoft, lineWidth: 1)
+            Text("\(layer.grams)g").font(.mono(15, weight: .semibold)).foregroundStyle(C.ink)
+            Text("\(percent)%").font(.mono(12)).foregroundStyle(C.muted).frame(width: 42, alignment: .trailing)
         }
     }
 
     private var notesCard: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Overline(text: "TASTING NOTE", color: C.forest)
+            Overline(text: "品鉴笔记", color: C.forest)
             Text(recipe.notes)
                 .font(.system(size: 14))
                 .foregroundStyle(C.inkSoft)
@@ -301,8 +234,7 @@ struct RecipeDetailView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(C.limeSoft.opacity(0.6))
-        .clipShape(RoundedRectangle(cornerRadius: 23))
+        .frostPanel(23, color: C.limeSoft)
     }
 
     private func beanCard(_ bean: Bean) -> some View {
@@ -310,12 +242,7 @@ struct RecipeDetailView: View {
             onOpenBean(bean.id)
         } label: {
             HStack(spacing: 12) {
-                ZStack {
-                    Circle().fill(Color(hex: bean.status.bgHex)).frame(width: 46, height: 46)
-                    Text(String(bean.name.prefix(1)))
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(Color(hex: bean.status.inkHex))
-                }
+                BeanArtwork(bean: bean, showStatus: false, bare: true).frame(width: 50, height: 56)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(bean.name)
                         .font(.system(size: 14, weight: .medium))
@@ -334,11 +261,7 @@ struct RecipeDetailView: View {
                     .foregroundStyle(C.mutedLight)
             }
             .padding(14)
-            .background(C.card)
-            .clipShape(RoundedRectangle(cornerRadius: 22))
-            .overlay {
-                RoundedRectangle(cornerRadius: 22).stroke(C.lineSoft, lineWidth: 1)
-            }
+            .frostPanel(23)
         }
         .buttonStyle(.plain)
     }
@@ -360,5 +283,22 @@ struct RecipeDetailView: View {
         } else {
             errorMessage = "生成离线配方文件失败，请稍后再试。"
         }
+    }
+}
+
+struct RatioRibbon: View {
+    let layers: [RecipeLayer]
+    var body: some View {
+        Canvas { context, size in
+            let sum = CGFloat(max(1, layers.reduce(0) { $0 + $1.grams }))
+            var x = CGFloat.zero
+            for layer in layers {
+                let width = CGFloat(layer.grams) / sum * size.width
+                let rect = CGRect(x: x, y: 0, width: max(0, width - 1), height: size.height)
+                context.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(Color(hex: layer.colorHex)))
+                x += width
+            }
+        }.frame(height: 12).background(C.ink.opacity(0.08)).clipShape(Capsule())
+        .overlay(Capsule().strokeBorder(C.ink.opacity(0.08), lineWidth: 1))
     }
 }

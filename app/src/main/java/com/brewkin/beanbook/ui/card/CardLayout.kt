@@ -39,7 +39,7 @@ object CardElement {
 
 /** 文字样式（颜色/字体/字号在绘制时按这里解析）。 */
 enum class CardTextStyle {
-    CATEGORY, META, PRICE, ENGLISH, CHINESE,
+    CATEGORY, META, PRICE, ENGLISH, CHINESE, PRINT_TITLE, PRINT_NAME, PRINT_PRICE,
     INGREDIENTS_CN, INGREDIENTS_EN, FLAVOR_LABEL, FLAVOR_VALUES, FLAVOR_EN, KEYWORDS
 }
 
@@ -72,8 +72,6 @@ data class CardLayoutResult(
     val boxes: Map<String, RectF>,
     val texts: Map<String, CardTextBlock>,
     val illustration: RectF?,
-    val hairlineY: Float,
-    val mx: Float,
     val overlappingIds: Set<String>,
     val outOfBoundsIds: Set<String>
 ) {
@@ -108,9 +106,12 @@ object CardLayoutEngine {
         }.ifBlank { autoIngredientsChinese(recipe) }
         val ingredientsEn = copy.ingredientsEnglish.ifBlank {
             legacyIngredients.drop(1).joinToString(" ").ifBlank { "" }
-        }.ifBlank { autoIngredientsEnglish(recipe) }
+        }.ifBlank {
+            listOf(autoIngredientsEnglish(recipe), bean?.name ?: recipe.beanName)
+                .filter { it.isNotBlank() }.joinToString(" ｜ ")
+        }
 
-        // 风味参考：新拆分字段 → 旧合并字段 → 自动推导
+        // 风味   /   TASTING NOTES新拆分字段 → 旧合并字段 → 自动推导
         val legacyFlavors = copy.flavors.trim()
         val flavorsCn = copy.flavorsChinese.ifBlank { legacyFlavors }.ifBlank {
             autoFlavorKeywords(recipe, bean).joinToString("、")
@@ -159,18 +160,27 @@ object CardLayoutEngine {
      * 每元素默认字号（设计点 pt）。与 iOS `promoDefaultFontSize` 完全同比例：
      * 设计高度 = 640 / 宽高比；u = 卡宽 / 640，渲染 px = pt * u。
      */
-    fun defaultFontPt(id: String, width: Float, height: Float): Float {
+    fun defaultFontPt(id: String, width: Float, height: Float, cotton: Boolean = false): Float {
         if (width <= 0f) return 0f
         val designHeight = 640f * height / width
+        if (cotton) return when (id) {
+            CardElement.ENGLISH -> maxOf(20f, designHeight * .049f)
+            CardElement.CHINESE -> maxOf(14f, designHeight * .033f)
+            CardElement.PRICE -> maxOf(16f, designHeight * .042f)
+            CardElement.CATEGORY, CardElement.KEYWORDS -> maxOf(11f, designHeight * .021f)
+            CardElement.META -> maxOf(10f, designHeight * .018f)
+            CardElement.INGREDIENTS, CardElement.FLAVORS -> maxOf(11f, designHeight * .02f)
+            else -> 0f
+        }
         return when (id) {
-            CardElement.CATEGORY -> designHeight * 0.0145f
-            CardElement.META -> designHeight * 0.012f
-            CardElement.PRICE -> designHeight * 0.038f
-            CardElement.ENGLISH -> min(designHeight * 0.076f, 64f)
-            CardElement.CHINESE -> designHeight * 0.030f
-            CardElement.INGREDIENTS -> designHeight * 0.0148f
-            CardElement.FLAVORS -> designHeight * 0.0138f
-            CardElement.KEYWORDS -> designHeight * 0.0132f
+            CardElement.CATEGORY -> maxOf(designHeight * 0.019f, 10f)
+            CardElement.META -> maxOf(designHeight * 0.016f, 9f)
+            CardElement.PRICE -> designHeight * 0.029f
+            CardElement.ENGLISH -> min(designHeight * 0.042f, 64f)
+            CardElement.CHINESE -> designHeight * 0.055f
+            CardElement.INGREDIENTS -> maxOf(designHeight * 0.019f, 11f)
+            CardElement.FLAVORS -> maxOf(designHeight * 0.019f, 11f)
+            CardElement.KEYWORDS -> maxOf(designHeight * 0.020f, 10f)
             else -> 0f
         }
     }
@@ -188,7 +198,7 @@ object CardLayoutEngine {
         config.fontSizes.forOrientation(orientation)[id]?.takeIf { it > 0f }?.let { return it.coerceIn(8f, 72f) }
         val manual = (if (portrait) config.portraitLayout else config.landscapeLayout)[id]
         manual?.fontSizePt?.takeIf { it > 0f }?.let { return it.coerceIn(8f, 72f) }
-        return defaultFontPt(id, width, height).coerceIn(8f, 72f)
+        return defaultFontPt(id, width, height, config.template == "LIGHT").coerceIn(8f, 72f)
     }
 
     fun layout(
@@ -203,18 +213,18 @@ object CardLayoutEngine {
         val portrait = h > w
         val price = priceOverride ?: recipe.price
         val resolved = resolveTexts(recipe, config, bean, price)
-        val dark = config.template == "DARK"
         val hidden = config.hidden.toSet()
         val manual = if (portrait) config.portraitLayout else config.landscapeLayout
         val customPts = config.fontSizes.forOrientation(orientationName(portrait))
-        val mx = if (portrait) w * 0.078f else w * 0.045f
-        val my = if (portrait) h * 0.048f else h * 0.075f
+        val mx = w / 640f * if (portrait) 42f else 36f
+        val my = w / 640f * if (portrait) 37f else 25f
 
         fun scaleOf(id: String): Float = manual[id]?.scale ?: 1f
         /** 设计单位：iOS 以 640pt 宽卡面为基准，u = 卡宽 / 640。 */
         val u = w / 640f
         fun ptToPx(pt: Float): Float = pt * u
-        fun defaultPx(id: String): Float = defaultFontPt(id, w, h) * u
+        val cotton = config.template == "LIGHT"
+        fun defaultPx(id: String): Float = defaultFontPt(id, w, h, cotton) * u
         fun customFontPx(id: String): Float? {
             customPts[id]?.takeIf { it > 0f }?.let { return ptToPx(it.coerceIn(8f, 72f)) }
             manual[id]?.fontSizePt?.takeIf { it > 0f }?.let { return ptToPx(it.coerceIn(8f, 72f)) }
@@ -225,23 +235,6 @@ object CardLayoutEngine {
 
         val boxes = mutableMapOf<String, RectF>()
         val texts = mutableMapOf<String, CardTextBlock>()
-        var computedIll: RectF? = null
-
-        // 预留插画区域（横版右侧 / 竖版中部）
-        val illustrationArea: RectF
-        if (portrait) {
-            val side = min(w * 0.52f, h * 0.36f)
-            val keywordsHeight = h * 0.045f
-            val areaTop = h * 0.50f
-            val areaBottom = h - h * 0.115f - keywordsHeight
-            val drawSide = min(side, (areaBottom - areaTop).coerceAtLeast(h * 0.12f))
-            illustrationArea = RectF((w - drawSide) / 2f, areaTop, (w + drawSide) / 2f, areaTop + drawSide)
-        } else {
-            val side = h * 0.72f
-            val top = my + h * 0.13f
-            illustrationArea = RectF(w - mx - side, top, w - mx, top + side)
-        }
-
         fun makeBlock(id: String, defaultAlign: String, maxWidth: Float): CardTextBlock? {
             if (id in hidden) return null
             val base = resolved[id] ?: return null
@@ -251,10 +244,25 @@ object CardLayoutEngine {
             val align = alignOf(id, defaultAlign)
             val lines = mutableListOf<CardTextLine>()
             when (id) {
+                CardElement.CATEGORY -> {
+                    val fs = sizeOverride ?: (defaultPx(id) * fontScale)
+                    wrapLines(base.text, fs, maxWidth, CardTextStyle.CATEGORY, u).take(2).forEach {
+                        lines.add(CardTextLine(it, CardTextStyle.CATEGORY, fs, align))
+                    }
+                    val origin = listOfNotNull(bean?.origin, bean?.region).filter { it.isNotBlank() }.joinToString(" · ")
+                    if (origin.isNotEmpty()) {
+                        wrapLines(origin, fs * .862f, maxWidth, CardTextStyle.META, u).take(2).forEach {
+                            lines.add(CardTextLine(it, CardTextStyle.META, fs * .862f, align))
+                        }
+                    }
+                }
                 CardElement.META -> {
                     val parts = base.text.split("\n", ",", "，").filter { it.isNotBlank() }
                     val fs = sizeOverride ?: (defaultPx(CardElement.META) * fontScale)
-                    parts.take(2).forEach { lines.add(CardTextLine(it, CardTextStyle.META, fs, align)) }
+                    parts.take(2).forEach { tag ->
+                        val measured = paintFor(CardTextStyle.META, fs, false, u).measureText(tag)
+                        lines.add(CardTextLine(tag, CardTextStyle.META, fs * min(1f, maxWidth / measured), align))
+                    }
                 }
                 CardElement.INGREDIENTS -> {
                     val parts = base.text.split("\n").map { it.trim() }.filter { it.isNotBlank() }
@@ -272,7 +280,7 @@ object CardLayoutEngine {
                 CardElement.FLAVORS -> {
                     val fs = sizeOverride ?: (defaultPx(CardElement.FLAVORS) * fontScale)
                     val parts = base.text.split("\n").map { it.trim() }.filter { it.isNotBlank() }
-                    lines.add(CardTextLine("风味参考：", CardTextStyle.FLAVOR_LABEL, fs * 0.92f, align))
+                    lines.add(CardTextLine("风味   /   TASTING NOTES", CardTextStyle.FLAVOR_LABEL, fs * 0.92f, align))
                     wrapLines(parts.firstOrNull().orEmpty(), fs, maxWidth, CardTextStyle.FLAVOR_VALUES, u).take(2).forEach {
                         lines.add(CardTextLine(it, CardTextStyle.FLAVOR_VALUES, fs, align))
                     }
@@ -293,7 +301,12 @@ object CardLayoutEngine {
                     val fs = sizeOverride ?: (defaultPx(id) * fontScale)
                     // 与 iOS 参考一致：英文名/中文名最多两行；用户自定义字号时允许 3 行以完整显示。
                     val maxLines = if (sizeOverride != null) 3 else 2
-                    val style = if (id == CardElement.ENGLISH) CardTextStyle.ENGLISH else CardTextStyle.CHINESE
+                    val style = when {
+                        cotton && id == CardElement.ENGLISH -> CardTextStyle.PRINT_TITLE
+                        cotton -> CardTextStyle.PRINT_NAME
+                        id == CardElement.ENGLISH -> CardTextStyle.ENGLISH
+                        else -> CardTextStyle.CHINESE
+                    }
                     var size = fs
                     var wrapped = wrapLines(base.text, size, maxWidth, style, u)
                     if (sizeOverride == null) {
@@ -308,7 +321,7 @@ object CardLayoutEngine {
                     val fs = sizeOverride ?: (defaultPx(id) * fontScale)
                     val style = when (id) {
                         CardElement.CATEGORY -> CardTextStyle.CATEGORY
-                        CardElement.PRICE -> CardTextStyle.PRICE
+                        CardElement.PRICE -> if (cotton) CardTextStyle.PRINT_PRICE else CardTextStyle.PRICE
                         else -> CardTextStyle.CATEGORY
                     }
                     wrapLines(base.text, fs, maxWidth).take(1).forEach {
@@ -320,7 +333,7 @@ object CardLayoutEngine {
             val primaryFs = lines.first().fontSize
             // 与 iOS 各元素 VStack spacing 对齐（单位 u）；英文名 lineSpacing -1u。
             val gap = when (id) {
-                CardElement.META -> 2f * u
+                CardElement.CATEGORY, CardElement.META -> 2f * u
                 CardElement.INGREDIENTS -> 2.5f * u
                 CardElement.FLAVORS -> 3f * u
                 CardElement.ENGLISH -> -1f * u
@@ -329,203 +342,115 @@ object CardLayoutEngine {
             return CardTextBlock(lines, lineGap = gap)
         }
 
-        // —— 自动排版 ——
-        if (portrait) {
-            val categoryBlock = makeBlock(CardElement.CATEGORY, "LEFT", w * 0.50f)
-            categoryBlock?.let {
-                boxes[CardElement.CATEGORY] = RectF(mx, my, mx + w * 0.50f, my + it.height())
-                texts[CardElement.CATEGORY] = it
-            }
-            val metaBlock = makeBlock(CardElement.META, "RIGHT", w * 0.32f)
-            var rightBottom = my
-            metaBlock?.let {
-                val width = w * 0.32f
-                boxes[CardElement.META] = RectF(w - mx - width, my, w - mx, my + it.height())
-                texts[CardElement.META] = it
-                rightBottom = my + it.height()
-            }
-            val priceBlock = makeBlock(CardElement.PRICE, "RIGHT", w * 0.28f)
-            priceBlock?.let {
-                val width = w * 0.28f
-                val top = rightBottom + h * 0.014f
-                boxes[CardElement.PRICE] = RectF(w - mx - width, top, w - mx, top + it.height())
-                texts[CardElement.PRICE] = it
-                rightBottom = top + it.height()
-            }
-            val contentWidth = w - mx * 2
-            val headerBottom = maxOf(
-                boxes[CardElement.CATEGORY]?.bottom ?: my,
-                rightBottom
-            )
-            val hairlineY = headerBottom + h * 0.022f
-            var cursor = hairlineY + h * 0.075f
-            fun placeFlow(id: String, defaultAlign: String) {
-                val block = makeBlock(id, defaultAlign, contentWidth) ?: return
-                if (id == CardElement.KEYWORDS) return
-                if (id == CardElement.ENGLISH || id == CardElement.CHINESE ||
-                    id == CardElement.INGREDIENTS || id == CardElement.FLAVORS
-                ) {
-                    boxes[id] = RectF(mx, cursor, mx + contentWidth, cursor + block.height())
-                    texts[id] = block
-                    cursor = cursor + block.height() + h * if (id == CardElement.FLAVORS) 0.012f else 0.030f
-                }
-            }
-            placeFlow(CardElement.ENGLISH, "LEFT")
-            placeFlow(CardElement.CHINESE, "LEFT")
-            placeFlow(CardElement.INGREDIENTS, "LEFT")
-            placeFlow(CardElement.FLAVORS, "LEFT")
-
-            // 插画：放文字流下方、关键词上方，绝不重叠
-            val keywordsBlock = makeBlock(CardElement.KEYWORDS, "CENTER", contentWidth)
-            val keywordsHeight = keywordsBlock?.height() ?: 0f
-            val keywordsTop = h - h * 0.055f - keywordsHeight
-            keywordsBlock?.let {
-                boxes[CardElement.KEYWORDS] = RectF(mx, keywordsTop, w - mx, keywordsTop + keywordsHeight)
-                texts[CardElement.KEYWORDS] = it
-            }
-            val textBottom = boxes
-                .filterKeys { it in CardElement.textOnes && it != CardElement.KEYWORDS }
-                .values
-                .maxOfOrNull { it.bottom } ?: (illustrationArea.top - h * 0.02f)
-            val desiredTop = maxOf(illustrationArea.top, textBottom + h * 0.025f)
-            val maxBottom = keywordsTop - h * 0.02f
-            val maxSide = (maxBottom - desiredTop).coerceAtLeast(h * 0.10f)
-            val side = minOf(illustrationArea.width(), maxSide)
-            var illRect = RectF(
-                (w - side) / 2f, desiredTop,
-                (w + side) / 2f, desiredTop + side
-            )
-            manual[CardElement.ILLUSTRATION]?.let { m ->
-                val manualSide = illRect.width() * m.scale
-                illRect = RectF(m.x * w, m.y * h, m.x * w + manualSide, m.y * h + manualSide)
-            }
-            computedIll = illRect
-        } else {
-            // 先排关键词（底部居中），插画区域必须收在其上方，避免手动布局/导出前误报重叠。
-            val keywordsBlock = makeBlock(CardElement.KEYWORDS, "CENTER", illustrationArea.width())
-            val keywordsHeight = keywordsBlock?.height() ?: 0f
-            val keywordsTop = h - my - keywordsHeight
-            val maxIllSide = (keywordsTop - h * 0.02f - illustrationArea.top).coerceAtLeast(h * 0.12f)
-            val illSide = minOf(illustrationArea.width(), maxIllSide)
-            var landscapeIllRect = RectF(
-                illustrationArea.centerX() - illSide / 2f,
-                illustrationArea.top,
-                illustrationArea.centerX() + illSide / 2f,
-                illustrationArea.top + illSide
-            )
-            val textW = w - mx * 2 - illSide - h * 0.05f
-            val categoryBlock = makeBlock(CardElement.CATEGORY, "LEFT", textW * 0.8f)
-            var headerBottom = my
-            categoryBlock?.let {
-                boxes[CardElement.CATEGORY] = RectF(mx, my, mx + textW, my + it.height())
-                texts[CardElement.CATEGORY] = it
-                headerBottom = my + it.height()
-            }
-            val priceBlock = makeBlock(CardElement.PRICE, "RIGHT", w * 0.3f)
-            priceBlock?.let {
-                val width = w * 0.3f
-                boxes[CardElement.PRICE] = RectF(w - mx - width, my, w - mx, my + it.height())
-                texts[CardElement.PRICE] = it
-                headerBottom = maxOf(headerBottom, my + it.height())
-            }
-            val metaBlock = makeBlock(CardElement.META, "LEFT", textW * 0.9f)
-            metaBlock?.let {
-                val top = h - my - it.height()
-                boxes[CardElement.META] = RectF(mx, top, mx + textW, top + it.height())
-                texts[CardElement.META] = it
-            }
-            val hairlineY = headerBottom + h * 0.035f
-            var cursor = hairlineY + h * 0.085f
-            listOf(
-                CardElement.ENGLISH to 0.030f,
-                CardElement.CHINESE to 0.030f,
-                CardElement.INGREDIENTS to 0.028f,
-                CardElement.FLAVORS to 0.014f
-            ).forEach { (id, gap) ->
-                val block = makeBlock(id, "LEFT", textW)
-                if (block != null) {
-                    boxes[id] = RectF(mx, cursor, mx + textW, cursor + block.height())
-                    texts[id] = block
-                    cursor += block.height() + h * gap
-                }
-            }
-            keywordsBlock?.let {
-                boxes[CardElement.KEYWORDS] =
-                    RectF(illustrationArea.centerX() - illSide / 2f, keywordsTop,
-                        illustrationArea.centerX() + illSide / 2f, keywordsTop + it.height())
-                texts[CardElement.KEYWORDS] = it
-            }
-            var illRect = landscapeIllRect
-            manual[CardElement.ILLUSTRATION]?.let { m ->
-                val manualSide = illSide * m.scale
-                illRect = RectF(m.x * w, m.y * h, m.x * w + manualSide, m.y * h + manualSide)
-            }
-            computedIll = illRect
+        // 预览、导出和拖动选区使用同一组矩形。横版右列放图和关键词。
+        val inner = w - mx * 2
+        val textWidth = if (portrait) inner else inner - 280 * u
+        val artWidth = if (portrait) inner else 260 * u
+        val align = if (portrait && !cotton) "CENTER" else "LEFT"
+        val hasPrice = CardElement.PRICE !in hidden && !resolved[CardElement.PRICE]?.text.isNullOrBlank()
+        val priceWidth = if (cotton) maxOf(textWidth * .19f, (customFontPx(CardElement.PRICE) ?: defaultPx(CardElement.PRICE)) * 2.4f) else inner * .46f
+        val titleWidth = if (cotton) {
+            val priceColumn = if (hasPrice) priceWidth + 10 * u else 0f
+            minOf(textWidth * .79f, textWidth - priceColumn).coerceAtLeast(50 * u)
+        } else textWidth
+        val blocks = mapOf(
+            CardElement.CATEGORY to makeBlock(CardElement.CATEGORY, "LEFT", inner * .5f),
+            CardElement.META to makeBlock(CardElement.META, "RIGHT", inner * .46f),
+            CardElement.PRICE to makeBlock(CardElement.PRICE, "RIGHT", priceWidth),
+            CardElement.CHINESE to makeBlock(CardElement.CHINESE, align, titleWidth),
+            CardElement.ENGLISH to makeBlock(CardElement.ENGLISH, align, titleWidth),
+            CardElement.KEYWORDS to makeBlock(CardElement.KEYWORDS, "CENTER", artWidth),
+            CardElement.INGREDIENTS to makeBlock(CardElement.INGREDIENTS, align, textWidth),
+            CardElement.FLAVORS to makeBlock(CardElement.FLAVORS, align, textWidth)
+        )
+        fun heightOf(id: String) = blocks[id]?.height() ?: 0f
+        fun put(id: String, x: Float, y: Float, width: Float): Float {
+            val block = blocks[id] ?: return y
+            boxes[id] = RectF(x, y, x + width, y + block.height())
+            texts[id] = block
+            return y + block.height()
         }
-
-        // —— 手动排版覆盖（文字） ——
-        val autoBoxes = boxes.toMap()
-        val autoTexts = texts.toMap()
-        CardElement.textOnes.forEach { id ->
-            val m: ElementPlacement = manual[id] ?: return@forEach
-            if (id in hidden) return@forEach
-            val auto = autoBoxes[id] ?: return@forEach
-            val autoBlock = autoTexts[id] ?: return@forEach
-            // 手动位置 x/y 为左上角归一化；宽度优先用首次冻结时记录的真实宽度（保证换行稳定、
-            // 且未编辑的元素不会因碰撞框变宽而误报重叠），旧数据缺失时退回右侧边距反推。
-            val contentWidth = m.width.takeIf { it > 0.01f }?.let { it * w }
-                ?: (w - mx - m.x * w).coerceAtLeast(w * 0.18f)
-            // 字号已在自动阶段按 scale / 独立字号计算，这里不再二次相乘（避免双倍缩放）。
-            val fs = autoBlock.lines.firstOrNull()?.fontSize ?: return@forEach
-            val align = m.align.takeIf { it != "AUTO" } ?: autoBlock.lines.first().align
-            val defaultStyle = autoBlock.lines.first().style
-            val wrapped = when (id) {
-                CardElement.META -> autoBlock.lines.size.coerceAtMost(2)
-                    .let { count -> (1..count).map { i -> autoBlock.lines.getOrNull(i - 1)?.text ?: "" } }
-                CardElement.INGREDIENTS -> listOf(autoBlock.lines.first().text)
-                CardElement.FLAVORS -> listOf(autoBlock.lines.drop(1).firstOrNull()?.text.orEmpty())
-                CardElement.KEYWORDS, CardElement.ENGLISH, CardElement.CHINESE ->
-                    wrapLines(autoBlock.lines.joinToString(" ") { it.text }, fs, contentWidth, defaultStyle, u).take(2)
-                else -> wrapLines(autoBlock.lines.first().text, fs, contentWidth, defaultStyle, u).take(1)
-            }.filter { it.isNotBlank() }
-            if (wrapped.isEmpty()) return@forEach
-            val lines = mutableListOf<CardTextLine>()
-            when (id) {
-                CardElement.INGREDIENTS -> {
-                    lines.add(CardTextLine(wrapped.first(), CardTextStyle.INGREDIENTS_CN, fs, align))
-                    val en = autoBlock.lines.drop(1).joinToString(" ") { it.text }
-                    if (en.isNotBlank()) {
-                        wrapLines(en, fs * 0.9f, contentWidth, CardTextStyle.INGREDIENTS_EN, u).take(2).forEach {
-                            lines.add(CardTextLine(it, CardTextStyle.INGREDIENTS_EN, fs * 0.9f, align))
-                        }
-                    }
-                }
-                CardElement.FLAVORS -> {
-                    lines.add(CardTextLine("风味参考：", CardTextStyle.FLAVOR_LABEL, fs * 0.92f, align))
-                    wrapLines(wrapped.first(), fs, contentWidth, CardTextStyle.FLAVOR_VALUES, u).take(2).forEach {
-                        lines.add(CardTextLine(it, CardTextStyle.FLAVOR_VALUES, fs, align))
-                    }
-                    val en = autoBlock.lines.lastOrNull()?.takeIf { it.style == CardTextStyle.FLAVOR_EN }?.text
-                        ?: autoBlock.lines.drop(2).joinToString(" ")
-                    if (en.isNotBlank()) {
-                        wrapLines(en, fs * 0.9f, contentWidth, CardTextStyle.FLAVOR_EN, u).take(2).forEach {
-                            lines.add(CardTextLine(it, CardTextStyle.FLAVOR_EN, fs * 0.9f, align))
-                        }
-                    }
-                }
-                else -> wrapped.forEach { lines.add(CardTextLine(it, defaultStyle, fs, align)) }
+        val leftEnd = put(CardElement.CATEGORY, mx, my, inner * .5f)
+        val rightEnd = put(CardElement.META, w - mx - inner * .46f, my, inner * .46f)
+        val artLeft: Float
+        val artTop: Float
+        val side: Float
+        if (cotton) {
+            val hasHeader = heightOf(CardElement.CATEGORY) + heightOf(CardElement.META) > 0f
+            val heading = maxOf(leftEnd, rightEnd) + (if (hasHeader) 25f else 14f) * u
+            val priceEnd = put(CardElement.PRICE, mx + textWidth - priceWidth, heading, priceWidth)
+            var top = put(CardElement.ENGLISH, mx, heading, titleWidth) + 5 * u
+            top = maxOf(priceEnd, put(CardElement.CHINESE, mx, top, titleWidth))
+            val room = h - my - top - heightOf(CardElement.INGREDIENTS) - heightOf(CardElement.FLAVORS)
+            val keyHeight = heightOf(CardElement.KEYWORDS)
+            val hasArt = CardElement.ILLUSTRATION !in hidden
+            if (portrait) {
+                side = if (hasArt) minOf(h * .405f, (room - keyHeight - 33 * u).coerceAtLeast(66 * u)) else 0f
+                val gap = ((room - keyHeight - side) / 3f).coerceAtLeast(9 * u)
+                artTop = put(CardElement.INGREDIENTS, mx, top + gap, textWidth) + gap
+                artLeft = (w - side) / 2f
+                val keyEnd = put(CardElement.KEYWORDS, mx, artTop + side, inner)
+                put(CardElement.FLAVORS, mx, keyEnd + gap, textWidth)
+            } else {
+                val gap = (room / 2f).coerceAtLeast(7 * u)
+                val ingredientsEnd = put(CardElement.INGREDIENTS, mx, top + gap, textWidth)
+                put(CardElement.FLAVORS, mx, ingredientsEnd + gap, textWidth)
+                side = if (hasArt) minOf(250 * u, h * .64f) else 0f
+                artLeft = w - mx - (artWidth + side) / 2f
+                artTop = (h - my + heading - side - keyHeight) / 2f
+                put(CardElement.KEYWORDS, w - mx - artWidth, artTop + side, artWidth)
             }
-            val block = CardTextBlock(lines, lineGap = fs * 0.22f)
-            val left = (m.x * w).coerceIn(0f, w - w * 0.05f)
-            val top = (m.y * h).coerceIn(0f, h - h * 0.03f)
-            val width = contentWidth.coerceAtMost(w - left)
+        } else {
+            val headerEnd = maxOf(leftEnd, put(CardElement.PRICE, w - mx - inner * .46f, rightEnd + 3 * u, inner * .46f))
+            val titleHeight = heightOf(CardElement.CHINESE) + 5 * u + heightOf(CardElement.ENGLISH)
+            val textHeight = titleHeight + heightOf(CardElement.INGREDIENTS) + heightOf(CardElement.FLAVORS)
+            val artScale = when (config.template) { "LIME" -> .78f; "DARK" -> 1.02f; else -> 1f }
+            val room = h - my - headerEnd
+            val keyHeight = heightOf(CardElement.KEYWORDS)
+            val targetSide = if (portrait) h * .355f else min(254 * u, h * .65f)
+            val available = if (portrait) room - textHeight - keyHeight - 55 * u else room - keyHeight - 10 * u
+            side = if (CardElement.ILLUSTRATION in hidden) 0f else min(targetSide * artScale, available.coerceAtLeast(66 * u))
+            val gap = if (portrait) ((room - textHeight - side - keyHeight) / 5).coerceAtLeast(9 * u)
+                      else ((room - textHeight) / 3).coerceAtLeast(7 * u)
+            var cursor = headerEnd + gap
+            val artFirst = portrait && config.template == "DARK"
+            if (artFirst) cursor += side + gap
+            cursor = put(CardElement.CHINESE, mx, cursor, textWidth) + 5 * u
+            cursor = put(CardElement.ENGLISH, mx, cursor, textWidth) + gap
+            artTop = when {
+                !portrait -> headerEnd + (room - keyHeight - side - 10 * u) / 2
+                artFirst -> headerEnd + gap
+                else -> cursor
+            }
+            val artX = w - mx - artWidth
+            artLeft = artX + (artWidth - side) / 2
+            val keyTop = when {
+                !portrait -> artTop + side + 10 * u
+                artFirst -> cursor
+                else -> artTop + side + gap
+            }
+            val keyEnd = put(CardElement.KEYWORDS, artX, keyTop, artWidth)
+            if (portrait) cursor = keyEnd + gap
+            cursor = put(CardElement.INGREDIENTS, mx, cursor, textWidth) + gap
+            put(CardElement.FLAVORS, mx, cursor, textWidth)
+        }
+        val illBox = manual[CardElement.ILLUSTRATION]?.let { m ->
+            val manualSide = (if (m.width > .01f) m.width * w else side) * m.scale
+            RectF(m.x * w, m.y * h, m.x * w + manualSide, m.y * h + manualSide)
+        } ?: RectF(artLeft, artTop, artLeft + side, artTop + side)
+        if (CardElement.ILLUSTRATION !in hidden) boxes[CardElement.ILLUSTRATION] = illBox
+
+        // 手动位置按宽高归一化保存，保留首次冻结的换行宽度。
+        CardElement.textOnes.forEach { id ->
+            val m = manual[id] ?: return@forEach
+            val auto = blocks[id] ?: return@forEach
+            val left = (m.x * w).coerceIn(0f, .95f * w)
+            val top = (m.y * h).coerceIn(0f, .97f * h)
+            val width = (if (m.width > .01f) m.width * w else (w - mx - left).coerceAtLeast(w * .18f)).coerceAtMost(w - left)
+            val block = makeBlock(id, auto.lines.first().align, width) ?: return@forEach
             boxes[id] = RectF(left, top, left + width, top + block.height())
             texts[id] = block
         }
-
-        // 插画框（使用分支里按文字流计算出的最终位置）
-        val illBox = computedIll ?: illustrationArea
-        if (CardElement.ILLUSTRATION !in hidden) boxes[CardElement.ILLUSTRATION] = illBox
 
         // —— 越界 & 碰撞检测 ——
         val outOfBounds = mutableSetOf<String>()
@@ -549,18 +474,6 @@ object CardLayoutEngine {
                 }
             }
         }
-        val hairline = if (portrait) {
-            maxOf(
-                boxes[CardElement.CATEGORY]?.bottom ?: my,
-                boxes[CardElement.META]?.bottom ?: my,
-                boxes[CardElement.PRICE]?.bottom ?: my
-            ) + h * 0.022f
-        } else {
-            maxOf(
-                boxes[CardElement.CATEGORY]?.bottom ?: my,
-                boxes[CardElement.PRICE]?.bottom ?: my
-            ) + h * 0.035f
-        }
         return CardLayoutResult(
             width = size.width,
             height = size.height,
@@ -568,8 +481,6 @@ object CardLayoutEngine {
             boxes = boxes,
             texts = texts,
             illustration = if (CardElement.ILLUSTRATION in hidden) null else illBox,
-            hairlineY = hairline,
-            mx = mx,
             overlappingIds = overlapping,
             outOfBoundsIds = outOfBounds
         )
@@ -701,6 +612,8 @@ object CardLayoutEngine {
     // —— 测量 ——
     /** iOS 卡面字体映射：价格/英文名/中文名 serif，其余系统无衬线（medium/regular）。 */
     private fun typefaceFor(style: CardTextStyle): Typeface {
+        if (style == CardTextStyle.PRINT_TITLE || style == CardTextStyle.PRINT_PRICE) return Typeface.DEFAULT_BOLD
+        if (style == CardTextStyle.PRINT_NAME) return Typeface.create("sans-serif-medium", Typeface.NORMAL)
         val serif = style == CardTextStyle.PRICE ||
             style == CardTextStyle.ENGLISH || style == CardTextStyle.CHINESE
         val medium = when (style) {
@@ -708,10 +621,11 @@ object CardLayoutEngine {
             CardTextStyle.INGREDIENTS_CN, CardTextStyle.FLAVOR_LABEL, CardTextStyle.KEYWORDS -> true
             else -> false
         }
+        if (style == CardTextStyle.ENGLISH) return Typeface.create("serif", Typeface.ITALIC)
         return if (serif) {
             if (android.os.Build.VERSION.SDK_INT >= 28) {
                 val base = Typeface.create("serif", Typeface.NORMAL)
-                Typeface.create(base, if (medium) 500 else 400, false)
+                Typeface.create(base, if (style == CardTextStyle.CHINESE) 600 else if (medium) 500 else 400, false)
             } else {
                 Typeface.create("serif", if (medium) Typeface.BOLD else Typeface.NORMAL)
             }
@@ -726,7 +640,9 @@ object CardLayoutEngine {
         CardTextStyle.META -> 0.4f
         CardTextStyle.FLAVOR_LABEL -> 1.0f
         CardTextStyle.KEYWORDS -> 2.6f
-        CardTextStyle.ENGLISH -> -0.15f
+        CardTextStyle.ENGLISH, CardTextStyle.PRINT_TITLE -> -0.25f
+        CardTextStyle.PRINT_NAME -> .8f
+        CardTextStyle.CHINESE -> 3f
         else -> 0f
     }
 
@@ -736,7 +652,7 @@ object CardLayoutEngine {
         val color = when (style) {
             CardTextStyle.CATEGORY -> withAlpha(ink, 0.86f)
             CardTextStyle.META -> withAlpha(muted, 0.95f)
-            CardTextStyle.PRICE -> ink
+            CardTextStyle.PRICE, CardTextStyle.PRINT_PRICE, CardTextStyle.PRINT_TITLE, CardTextStyle.PRINT_NAME -> ink
             CardTextStyle.ENGLISH -> ink
             CardTextStyle.CHINESE -> ink
             CardTextStyle.INGREDIENTS_CN -> withAlpha(ink, 0.74f)
@@ -780,8 +696,8 @@ object CardLayoutEngine {
             tokens.forEach { token ->
                 if (builder.isEmpty() && token.isBlank()) return@forEach
                 val candidate = builder.toString() + token
-                if (builder.isNotEmpty() && paint.measureText(candidate.trimEnd()) > maxWidth) {
-                    result.add(builder.toString().trimEnd())
+                if (paint.measureText(candidate.trimEnd()) > maxWidth) {
+                    if (builder.isNotEmpty()) result.add(builder.toString().trimEnd())
                     builder.clear()
                     if (token.isBlank()) return@forEach
                     // 单个 token 比整行还宽时按字符拆开，避免溢出。

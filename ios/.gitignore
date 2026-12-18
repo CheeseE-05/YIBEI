@@ -1,0 +1,8 @@
+build/
+DerivedData/
+artifacts/
+*.ipa
+*.ipa.sha256
+*.xcresult/
+Payload/
+.DS_Store

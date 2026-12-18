@@ -9,6 +9,8 @@ import com.brewkin.beanbook.data.BackupManager
 import com.brewkin.beanbook.data.Bean
 import com.brewkin.beanbook.data.BeanRepository
 import com.brewkin.beanbook.data.CUP_CAPACITY
+import com.brewkin.beanbook.data.cupRange
+import com.brewkin.beanbook.data.GlassStyle
 import com.brewkin.beanbook.data.CustomIngredient
 import com.brewkin.beanbook.data.DatabaseImportMode
 import com.brewkin.beanbook.data.IngredientSpec
@@ -30,10 +32,12 @@ import java.util.UUID
 data class MakerDraft(
     val layers: List<RecipeLayer> = emptyList(),
     val beanId: String? = null,
-    val stirred: Boolean = false
+    val stirred: Boolean = false,
+    val capacity: Int = CUP_CAPACITY,
+    val glass: GlassStyle = GlassStyle.TULIP
 ) {
     val totalGrams: Int get() = layers.sumOf { it.grams }
-    val remaining: Int get() = (CUP_CAPACITY - totalGrams).coerceAtLeast(0)
+    val remaining: Int get() = (capacity - totalGrams).coerceAtLeast(0)
     val isEmpty: Boolean get() = layers.isEmpty()
 }
 
@@ -45,8 +49,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val state: StateFlow<AppState> = repository.state
 
+    private val cupPrefs = application.getSharedPreferences("maker", android.content.Context.MODE_PRIVATE)
+    private fun preferredCapacity() = cupPrefs.getInt("cupCapacityGrams", CUP_CAPACITY)
+        .takeIf { it in cupRange } ?: CUP_CAPACITY
+
+    private fun preferredGlass() = GlassStyle.from(cupPrefs.getString("glassStyle", null))
+
     private val _draft = MutableStateFlow(
-        MakerDraft(beanId = repository.state.value.recentBeans(1).firstOrNull()?.id)
+        MakerDraft(beanId = repository.state.value.recentBeans(1).firstOrNull()?.id, capacity = preferredCapacity(), glass = preferredGlass())
     )
     val draft: StateFlow<MakerDraft> = _draft.asStateFlow()
 
@@ -97,6 +107,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _draft.update { it.copy(stirred = !it.stirred) }
     }
 
+    fun setCup(grams: Int, glass: GlassStyle) {
+        if (grams !in cupRange || grams < _draft.value.totalGrams) return
+        _draft.update { it.copy(capacity = grams, glass = glass) }
+        if (_editingRecipe.value == null) {
+            cupPrefs.edit().putInt("cupCapacityGrams", grams).putString("glassStyle", glass.id).apply()
+        }
+    }
+
     fun selectBean(beanId: String?) {
         _draft.update { it.copy(beanId = beanId) }
     }
@@ -105,7 +123,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _draft.update { draft ->
             if (index !in draft.layers.indices) return@update draft
             val others = draft.layers.sumOf { it.grams } - draft.layers[index].grams
-            val clamped = grams.coerceIn(1, (CUP_CAPACITY - others).coerceAtLeast(1))
+            val clamped = grams.coerceIn(1, (draft.capacity - others).coerceAtLeast(1))
             val layers = draft.layers.toMutableList()
             layers[index] = layers[index].copy(grams = clamped)
             draft.copy(layers = layers, stirred = false)
@@ -125,7 +143,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _draft.value = MakerDraft(
             layers = recipe.layers,
             beanId = recipe.beanId,
-            stirred = recipe.stirred
+            stirred = recipe.stirred,
+            capacity = recipe.resolvedCapacity,
+            glass = recipe.glass
         )
     }
 
@@ -138,7 +158,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _draft.value = MakerDraft(
             layers = recipe.layers,
             beanId = recipe.beanId,
-            stirred = recipe.stirred
+            stirred = recipe.stirred,
+            capacity = recipe.resolvedCapacity,
+            glass = recipe.glass
         )
     }
 
@@ -257,6 +279,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sweetness = sweetness,
             beanGrams = beanGrams.coerceAtLeast(0),
             stirred = _draft.value.stirred,
+            cupCapacity = _draft.value.capacity,
+            glassStyle = _draft.value.glass.id,
             createdAt = System.currentTimeMillis(),
             price = price?.takeIf { it > 0 }
         )
@@ -272,7 +296,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 state.copy(recipes = listOf(recipe) + state.recipes, beans = updatedBeans)
             }
-            _draft.value = MakerDraft(beanId = repository.state.value.recentBeans(1).firstOrNull()?.id)
+            _draft.value = MakerDraft(beanId = repository.state.value.recentBeans(1).firstOrNull()?.id, capacity = preferredCapacity(), glass = preferredGlass())
             onSaved(recipe.id)
         }
     }
@@ -368,11 +392,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sweetness = sweetness,
             beanGrams = beanGrams.coerceAtLeast(0),
             stirred = _draft.value.stirred,
+            cupCapacity = _draft.value.capacity,
+            glassStyle = _draft.value.glass.id,
             price = price?.takeIf { it > 0 }
         )
         updateRecipe(updated) {
             clearEditingSession()
-            _draft.value = MakerDraft(beanId = repository.state.value.recentBeans(1).firstOrNull()?.id)
+            _draft.value = MakerDraft(beanId = repository.state.value.recentBeans(1).firstOrNull()?.id, capacity = preferredCapacity(), glass = preferredGlass())
             onSaved(updated.id)
         }
     }

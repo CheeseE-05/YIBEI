@@ -43,6 +43,7 @@ import com.brewkin.beanbook.data.TransferOutcome
 import com.brewkin.beanbook.ui.components.CheckIcon
 import com.brewkin.beanbook.ui.components.Overline
 import com.brewkin.beanbook.ui.components.PrimaryButton
+import com.brewkin.beanbook.ui.components.lens
 import com.brewkin.beanbook.ui.components.SurfaceCard
 import com.brewkin.beanbook.ui.theme.BrewColors
 import com.brewkin.beanbook.ui.theme.DMMono
@@ -110,43 +111,16 @@ fun DataTransferSection(
     }
 
     Column {
-        SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.Card) {
-            Row(Modifier.padding(vertical = 16.dp)) {
-                DataStat("${state.beans.size}", "支豆子", Modifier.weight(1f))
-                DataDivider()
-                DataStat("${state.recipes.size}", "杯配方", Modifier.weight(1f))
-                DataDivider()
-                DataStat("${state.customIngredients.size}", "个材料", Modifier.weight(1f))
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.InkSolid, border = null) {
-            Column(Modifier.padding(20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(BrewColors.Lime.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("⇅", color = BrewColors.Lime, style = MaterialTheme.typography.headlineSmall)
-                    }
-                    Spacer(Modifier.width(11.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "整库备份",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = Color.White
-                        )
-                        Text(
-                            "豆子、配方、材料与照片",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.52f)
-                        )
-                    }
+        SurfaceCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("数据备份与迁移", style = MaterialTheme.typography.headlineSmall, color = BrewColors.Ink)
+                Row(Modifier.padding(vertical = 16.dp)) {
+                    DataStat("${state.beans.size}", "支豆子", Modifier.weight(1f))
+                    DataDivider()
+                    DataStat("${state.recipes.size}", "杯配方", Modifier.weight(1f))
+                    DataDivider()
+                    DataStat("${state.customIngredients.size}", "个自定义材料", Modifier.weight(1f))
                 }
-                Spacer(Modifier.height(16.dp))
                 PrimaryButton(
                     text = if (busy) "处理中…" else "导出数据库",
                     onClick = { exportLauncher.launch(BackupManager.backupFileName()) },
@@ -155,74 +129,24 @@ fun DataTransferSection(
                 )
                 Spacer(Modifier.height(9.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DarkOutlineAction("合并导入", Modifier.weight(1f), !busy) {
+                    TransferAction("合并导入", Modifier.weight(1f), !busy) {
                         pendingBackupMode = DatabaseImportMode.MERGE
                         importBackupLauncher.launch(importMimeTypes)
                     }
-                    DarkOutlineAction("覆盖恢复", Modifier.weight(1f), !busy) {
+                    TransferAction("覆盖恢复", Modifier.weight(1f), !busy) {
                         pendingBackupMode = DatabaseImportMode.REPLACE
                         showReplaceConfirm = true
                     }
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "合并导入不会覆盖已有记录；覆盖恢复会替换整台设备的数据。备份文件包含照片，请只发送给信任的人。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.44f)
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.Card) {
-            Column(Modifier.padding(18.dp)) {
-                Overline("ONE RECIPE, OFFLINE")
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "导入一杯配方",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = BrewColors.Ink
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "选择朋友发来的 `.brewkinrecipe.json` 文件。里面的豆子信息、层次、笔记和照片都会一起带过来。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BrewColors.Muted
-                )
-                Spacer(Modifier.height(16.dp))
-                PrimaryButton(
-                    text = "选择配方文件",
-                    onClick = { importRecipeLauncher.launch(importMimeTypes) },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.PaperSoft, border = null) {
-            Column(Modifier.padding(18.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(BrewColors.LimeSoft),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CheckIcon(Modifier.size(14.dp), BrewColors.Forest)
+                    TransferAction("导入配方", Modifier.weight(1f), !busy) {
+                        importRecipeLauncher.launch(importMimeTypes)
                     }
-                    Spacer(Modifier.width(9.dp))
-                    Text(
-                        "怎么把一杯分享给别人",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = BrewColors.Ink
-                    )
                 }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "打开目录里任意一杯 → 右上角更多 → 发送配方文件。把生成的 .json 文件通过微信、AirDrop 或文件 App 发给对方，对方在这里导入即可。全程不需要联网。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BrewColors.Muted
-                )
+                Spacer(Modifier.height(12.dp))
+                Text("合并导入会保留已有记录，覆盖恢复会替换本机全部记录。备份含豆子、配方、材料和照片，请只分享给信任的人。",
+                    style = MaterialTheme.typography.bodySmall, color = BrewColors.Muted)
+                Spacer(Modifier.height(8.dp))
+                Text("在配方详情里点「更多」即可离线发送 .brewkinrecipe.json 文件。对方点「导入配方」即可读取这杯的豆子、层次、笔记和照片。",
+                    style = MaterialTheme.typography.bodySmall, color = BrewColors.Muted)
             }
         }
         if (status != null) {
@@ -275,7 +199,7 @@ fun DataTransferSection(
     if (showReplaceConfirm) {
         AlertDialog(
             onDismissRequest = { showReplaceConfirm = false },
-            containerColor = BrewColors.Card,
+            containerColor = BrewColors.Card.copy(alpha = 1f),
             title = { Text("覆盖当前数据？", color = BrewColors.Ink) },
             text = {
                 Text(
@@ -297,7 +221,7 @@ fun DataTransferSection(
 }
 
 @Composable
-private fun DarkOutlineAction(
+private fun TransferAction(
     text: String,
     modifier: Modifier = Modifier,
     enabled: Boolean,
@@ -306,13 +230,12 @@ private fun DarkOutlineAction(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(44.dp),
+        modifier = modifier.height(44.dp).lens(CircleShape, raised = true),
         shape = CircleShape,
-        color = Color.White.copy(alpha = 0.06f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+        color = Color.Transparent
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(text, style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.78f))
+            Text(text, style = MaterialTheme.typography.labelLarge, color = BrewColors.Ink)
         }
     }
 }

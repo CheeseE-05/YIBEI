@@ -5,7 +5,7 @@ import UIKit
 
 // MARK: - 宣传卡片编辑器
 //
-// 实时预览 + 设计工具（模板/比例/主题色/封面/文字）+ AI 生成文案 + 导出 PNG 到相册 +
+// 实时预览 + 卡片设计（模板/比例/主题色/封面/文字）+ AI 生成文案 + 导出 PNG 到相册 +
 // 保存配置到配方（Recipe.promoCard）。
 
 struct PromoCardEditorView: View {
@@ -60,6 +60,8 @@ struct PromoCardEditorView: View {
         _priceText = State(initialValue: recipe.price.map { "\($0)" } ?? "")
     }
 
+    @State private var showGuide = false
+
     private var priceValue: Int? {
         let value = Int(priceText) ?? 0
         return value > 0 ? value : nil
@@ -68,24 +70,31 @@ struct PromoCardEditorView: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    if let banner {
-                        bannerView(banner)
+            GeometryReader { viewport in
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let banner { bannerView(banner) }
+                        previewCard(height: viewport.size.height)
                     }
-                    previewCard
-                    actionRow
-                    saveSection
-                    tipsSection
+                    .padding(.horizontal, 20).padding(.vertical, 8)
+                    .frame(maxWidth: 760).frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 2)
-                .padding(.bottom, 40)
-                .frame(maxWidth: 760)
-                .frame(maxWidth: .infinity)
             }
+            HStack(spacing: 10) {
+                creativeTools
+                outputMenu
+            }.padding(.horizontal, 18).padding(.vertical, 9).frame(maxWidth: 580)
         }
         .background(PaperBackground())
+        .sheet(isPresented: $showGuide) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    tipsSection
+                    saveSection
+                    OutlineActionButton(title: "知道了") { showGuide = false }
+                }.padding(24)
+            }.background(PaperBackground()).presentationDetents([.medium]).presentationDragIndicator(.visible)
+        }
         .photosPicker(isPresented: $showImportedPicker, selection: $importedPickerItem, matching: .images)
         .overlay {
             if isCuttingOut {
@@ -101,8 +110,7 @@ struct PromoCardEditorView: View {
                             .foregroundStyle(C.muted)
                     }
                     .padding(22)
-                    .background(C.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .frostPanel(20, color: C.card)
                     .shadow(color: Color.black.opacity(0.14), radius: 18, x: 0, y: 8)
                 }
             }
@@ -250,12 +258,15 @@ struct PromoCardEditorView: View {
                 dismiss()
             }
             VStack(alignment: .leading, spacing: 2) {
-                Overline(text: "PROMO CARD")
-                Text("宣传卡片")
+                Text("随杯卡工作室")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(C.ink)
             }
             Spacer()
+            Button { showGuide = true } label: {
+                Image(systemName: "questionmark.circle").font(.system(size: 19)).foregroundStyle(C.inkSoft)
+                    .frame(width: 40, height: 42).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("随杯卡使用说明")
             Button {
                 saveToRecipe()
             } label: {
@@ -266,8 +277,7 @@ struct PromoCardEditorView: View {
                 .foregroundStyle(C.onAccent)
                 .padding(.horizontal, 16)
                 .frame(height: 38)
-                .background(C.lime)
-                .clipShape(Capsule())
+                .liquidGlassSurface(in: Capsule(), tint: C.lime, interactive: true)
             }
             .buttonStyle(.plain)
         }
@@ -276,23 +286,22 @@ struct PromoCardEditorView: View {
         .padding(.bottom, 10)
     }
 
-    private var previewCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Overline(text: "LIVE PREVIEW")
+    private func previewCard(height: CGFloat) -> some View {
+        let stageHeight = max(200, height - (isLayoutEditing ? 322 : 108) - (banner == nil ? 0 : 52))
+        let ratio = config.ratio.aspectRatio(for: config.effectiveExportSize)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("\(config.template.label) · \(config.ratio.label)").font(.system(size: 13, weight: .medium)).foregroundStyle(C.inkSoft)
                 Spacer()
-                Text("\(config.template.label) · \(config.ratio.label) · \(config.effectiveExportSize == .printA6 ? "A6 打印" : "社交")")
-                    .font(.mono(9))
-                    .foregroundStyle(C.muted)
-            }
+                exportSizePicker
+            }.padding(.bottom, 7)
             cardWithLayoutOverlay
-                .frame(maxWidth: .infinity)
-                .shadow(color: Color.black.opacity(0.14), radius: 18, x: 0, y: 10)
-            if config.effectiveExportSize == .printA6 {
-                Text("A6 300dpi 打印尺寸：\(exportPixelText)，浅色纸打印效果最佳")
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(C.muted)
-            }
+                .frame(maxWidth: stageHeight * ratio)
+                .frame(maxWidth: .infinity, minHeight: stageHeight)
+                .shadow(color: .black.opacity(0.10), radius: 3, y: 2)
+                .shadow(color: .black.opacity(0.14), radius: 16, y: 8)
+            Text("\(exportPixelText)  ·  PNG" + (config.effectiveExportSize == .printA6 ? "  ·  300 dpi" : "  ·  社交分享"))
+                .font(.mono(11)).foregroundStyle(C.muted).frame(maxWidth: .infinity).padding(.top, 6)
             if isLayoutEditing {
                 layoutPanel
             }
@@ -351,18 +360,17 @@ struct PromoCardEditorView: View {
                                     .padding(.vertical, 2)
                                     .background(C.lime)
                                     .clipShape(RoundedRectangle(cornerRadius: 4))
-                                    .offset(y: -14)
+                                    .fixedSize().offset(y: -14)
                             }
                         }
-                        .frame(width: max(frame.width, 16), height: max(frame.height, 16))
-                        .position(x: frame.midX, y: frame.midY)
+                        .frame(width: frame.width, height: frame.height)
                         .contentShape(Rectangle())
                         .onTapGesture {
                             selectedElement = element
                             haptic()
                         }
                         .gesture(
-                            DragGesture(minimumDistance: 1)
+                            DragGesture(minimumDistance: 1, coordinateSpace: .named("cardEditingArea"))
                                 .onChanged { value in
                                     selectedElement = element
                                     dragElement(element, translation: value.translation, cardSize: cardSize)
@@ -371,64 +379,55 @@ struct PromoCardEditorView: View {
                                     endDrag()
                                 }
                         )
+                        .position(x: frame.midX, y: frame.midY)
                 }
             }
         }
+        .coordinateSpace(name: "cardEditingArea")
     }
 
-    private var actionRow: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                toolButton(title: "设计工具", symbol: "slider.horizontal.3") { showDesign = true }
-                toolButton(title: "AI 插画", symbol: "paintbrush.pointed") {
-                    illustrationAuto = true
-                    showIllustration = true
-                }
-                toolButton(title: importedImage == nil ? "导入图片" : "换导入图", symbol: "photo.badge.arrow.down") {
-                    showImportedPicker = true
-                }
-                toolButton(title: "AI 文案", symbol: "sparkles") {
-                    aiSheetAuto = false
-                    showAI = true
-                }
+    private var creativeTools: some View {
+        HStack(spacing: 0) {
+            toolButton(title: "设计", symbol: "slider.horizontal.3") { showDesign = true }
+            toolButton(title: isLayoutEditing ? "完成" : "布局", symbol: "hand.draw", active: isLayoutEditing) {
+                isLayoutEditing.toggle()
+                selectedElement = nil
+                if isLayoutEditing { layoutConflict = hasLayoutConflict() }
             }
-            HStack(spacing: 8) {
-                toolButton(title: isLayoutEditing ? "完成布局" : "编辑布局", symbol: "hand.draw") {
-                    isLayoutEditing.toggle()
-                    if isLayoutEditing {
-                        selectedElement = nil
-                        layoutConflict = hasLayoutConflict()
-                    } else {
-                        selectedElement = nil
-                    }
-                }
-                toolButton(title: exporting ? "导出中…" : "导出到相册", symbol: "square.and.arrow.down") {
-                    exportCard()
-                }
-                .disabled(exporting)
-                toolButton(title: sharing ? "准备中…" : "分享 / 打印", symbol: "square.and.arrow.up") {
-                    shareCard()
-                }
-                .disabled(sharing)
+            toolButton(title: importedImage == nil ? "导入" : "换图", symbol: "photo") { showImportedPicker = true }
+            toolButton(title: "AI 插画", symbol: "paintbrush.pointed") {
+                illustrationAuto = true
+                showIllustration = true
             }
-            exportSizePicker
-        }
+            toolButton(title: "AI 文案", symbol: "sparkles") {
+                aiSheetAuto = false
+                showAI = true
+            }
+        }.padding(5).liquidGlassSurface(in: Capsule())
+    }
+
+    private var outputMenu: some View {
+        Menu {
+            Button("导出到相册", systemImage: "square.and.arrow.down") { exportCard() }
+            Button("分享与打印", systemImage: "square.and.arrow.up") { shareCard() }
+        } label: {
+            Group {
+                if exporting || sharing { ProgressView().tint(.white) }
+                else { Image(systemName: "square.and.arrow.up").font(.system(size: 22, weight: .medium)) }
+            }
+            .foregroundStyle(.white).frame(width: 62, height: 62)
+            .liquidGlassSurface(in: Circle(), tint: Color(hex: "E9682D").opacity(0.9), interactive: true)
+        }.disabled(exporting || sharing).accessibilityLabel("导出、分享与打印")
     }
 
     private var exportSizePicker: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                ForEach(PromoCardExportSize.allCases) { size in
-                    SmallChoiceButton(title: size.label, selected: config.effectiveExportSize == size) {
-                        config.exportSize = size
-                    }
-                }
-                Spacer(minLength: 0)
+        Picker("导出尺寸", selection: Binding(
+            get: { config.effectiveExportSize }, set: { config.exportSize = $0 }
+        )) {
+            ForEach(PromoCardExportSize.allCases) { size in
+                Text(size == .printA6 ? "A6 打印" : "社交尺寸").tag(size)
             }
-            Text("\(config.effectiveExportSize.caption) · \(exportPixelText) · PNG")
-                .font(.system(size: 9.5))
-                .foregroundStyle(C.muted)
-        }
+        }.pickerStyle(.segmented).frame(maxWidth: 178)
     }
 
     private var exportPixelText: String {
@@ -436,39 +435,22 @@ struct PromoCardEditorView: View {
         return "\(Int(size.width))×\(Int(size.height)) px"
     }
 
-    private func toolButton(title: String, symbol: String, action: @escaping () -> Void) -> some View {
+    private func toolButton(title: String, symbol: String, active: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 6) {
-                Image(systemName: symbol)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(C.forest)
-                Text(title)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(C.inkSoft)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 68)
-            .background(C.card)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(C.lineSoft, lineWidth: 1)
-            }
-        }
-        .buttonStyle(.plain)
+                Image(systemName: symbol).font(.system(size: 18, weight: .medium)).frame(height: 22)
+                Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75)
+            }.foregroundStyle(active ? C.forest : C.ink).frame(maxWidth: .infinity).frame(height: 52)
+                .background {
+                    if active { Color.clear.liquidGlassSurface(in: Capsule(), tint: C.lime.opacity(0.32)) }
+                }.contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 
     private var saveSection: some View {
         VStack(alignment: .leading, spacing: 9) {
-            PrimaryActionButton(title: "保存到「\(recipe.name)」", icon: "checkmark") {
-                saveToRecipe()
-            }
-            Text("卡片配置会跟着这杯配方一起保存在本机，导出 / 备份数据时一起带走。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(C.muted)
-                .lineSpacing(2)
+            Text("点右上角「保存」，随杯卡会和「\(recipe.name)」一起保存在本机，备份时一并导出。")
+                .font(.system(size: 12)).foregroundStyle(C.muted).lineSpacing(3)
         }
     }
 
@@ -484,7 +466,7 @@ struct PromoCardEditorView: View {
                 Text("怎么用")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(C.ink)
-                Text("先用「设计工具」挑横版/竖版和封面；「AI 插画」会按这杯配方画一张手绘水彩咖啡插画作为主视觉；「AI 文案」写标题/副标题/标签。满意后导出 PNG 到相册，或直接分享/打印成咖啡店随杯卡。")
+                Text("用「设计」选模板、方向和封面，用「布局」移动元素。可导入照片或生成 AI 插画和文案，完成后导出 PNG、分享或打印。A6 打印建议使用浅色纸。")
                     .font(.system(size: 10.5))
                     .foregroundStyle(C.muted)
                     .lineSpacing(3)
@@ -492,8 +474,7 @@ struct PromoCardEditorView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(C.paperSoft)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .lensWell(18, color: C.paperSoft)
     }
 
     private func bannerView(_ text: String) -> some View {
@@ -517,8 +498,7 @@ struct PromoCardEditorView: View {
         }
         .padding(.horizontal, 13)
         .padding(.vertical, 10)
-        .background(C.limeSoft)
-        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .lensWell(15, color: C.limeSoft)
     }
 
     // MARK: - 布局编辑（task-20）
@@ -719,7 +699,7 @@ struct PromoCardEditorView: View {
         dragStartLayout = nil
         dragStartElement = nil
         haptic()
-        banner = "已恢复自动排版：按真实文本高度流式重排，元素不会互相遮挡。"
+        banner = "已恢复自动排版，文字和图片已重新排列。"
     }
 
     private func applyDebugMove(_ element: PromoCardElement, centerX: Double, centerY: Double) {
@@ -746,12 +726,14 @@ struct PromoCardEditorView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("编辑布局")
+                    Text(layoutConflict ? "元素重叠，暂时无法保存或导出" : "编辑布局")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(C.ink)
-                    Text("在卡片上点选/拖动元素；文字可调字号与对齐，图片可缩放")
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(C.muted)
+                        .foregroundStyle(layoutConflict ? C.roseDeep : C.ink)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                    Text(layoutConflict ? "请拖开重叠的内容，或恢复自动排版" : "点选或拖动卡片上的文字和图片")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(layoutConflict ? C.roseDeep : C.muted)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
                 Button {
@@ -762,8 +744,7 @@ struct PromoCardEditorView: View {
                         .foregroundStyle(C.forest)
                         .padding(.horizontal, 10)
                         .frame(height: 30)
-                        .background(C.limeSoft)
-                        .clipShape(Capsule())
+                        .liquidGlassSurface(in: Capsule(), tint: C.limeSoft, interactive: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -780,8 +761,7 @@ struct PromoCardEditorView: View {
                                     .foregroundStyle(selectedElement == element ? C.onAccent : (hiddenElements.contains(element) ? C.mutedLight : C.inkSoft))
                                     .padding(.horizontal, 9)
                                     .frame(height: 28)
-                                    .background(selectedElement == element ? C.lime : C.paperSoft)
-                                    .clipShape(Capsule())
+                                    .liquidGlassSurface(in: Capsule(), tint: selectedElement == element ? C.lime : C.paperSoft, interactive: true)
                             }
                             .buttonStyle(.plain)
                             Button {
@@ -799,8 +779,9 @@ struct PromoCardEditorView: View {
             }
 
             if let selected = selectedElement, !hiddenElements.contains(selected) {
-                HStack(spacing: 8) {
+                HStack(spacing: 4) {
                     Text(selected.label)
+                        .lineLimit(1).minimumScaleFactor(0.65)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(C.inkSoft)
                     if selected.isText {
@@ -842,8 +823,7 @@ struct PromoCardEditorView: View {
                 .foregroundStyle(C.inkSoft)
                 .padding(.horizontal, 10)
                 .frame(height: 40)
-                .background(C.paperSoft)
-                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .lensWell(13, color: C.paperSoft)
 
                 if selected.isText {
                     HStack(spacing: 8) {
@@ -875,31 +855,13 @@ struct PromoCardEditorView: View {
                     }
                     .padding(.horizontal, 10)
                     .frame(height: 40)
-                    .background(C.paperSoft)
-                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    .lensWell(13, color: C.paperSoft)
                 }
             }
 
-            if layoutConflict {
-                HStack(spacing: 7) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(C.roseDeep)
-                    Text("元素有重叠：请拖开或点「恢复自动排版」（重叠时不能保存/导出）")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(C.roseDeep)
-                        .lineLimit(2)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(C.rose.opacity(0.7))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
         }
         .padding(12)
-        .background(C.card)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .frostPanel(18, color: C.card)
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(C.lineSoft, lineWidth: 1)
@@ -945,7 +907,7 @@ struct PromoCardEditorView: View {
         store.updateRecipePrice(priceValue, for: recipe.id)
         haptic()
         if let priceValue {
-            banner = "已保存到「\(updated.name)」· 菜单价格 ¥\(priceValue)"
+            banner = "已保存到「\(updated.name)」· 单杯价格 ¥\(priceValue)"
         } else {
             banner = "已保存到「\(updated.name)」"
         }
@@ -1127,6 +1089,22 @@ struct PromoCardEditorView: View {
         guard !didRunDebugActions else { return }
         didRunDebugActions = true
         let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-uiTestProofs") {
+            for ratio in PromoCardRatio.allCases {
+                for template in PromoCardTemplate.allCases {
+                    for export in PromoCardExportSize.allCases {
+                        var card = config
+                        card.ratio = ratio
+                        card.exportSize = export
+                        card.template = template
+                        let output = FileManager.default.temporaryDirectory.appendingPathComponent("sample-\(ratio.rawValue)-\(template.rawValue)-\(export.rawValue).png")
+                        let png = PromoCardExporter.renderPNG(recipe: recipe, bean: bean, config: card, price: 28,
+                            photoImage: nil, beanImage: nil, illustrationImage: nil, importedImage: nil)
+                        try? png?.write(to: output)
+                    }
+                }
+            }
+        }
         if arguments.contains("-uiTestPromoDesign") {
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 1_400_000_000)
@@ -1218,7 +1196,7 @@ struct PromoCardEditorView: View {
                 enterManualLayoutIfNeeded(cardSize: cardSize)
                 selectedElement = .price
                 // 把价格从右上拖到卡片右侧中部空白处，演示文字元素自由定位且不遮挡。
-                applyDebugMove(.price, centerX: 0.80, centerY: 0.46)
+                applyDebugMove(.price, centerX: 0.855, centerY: 0.44)
             }
         }
         if arguments.contains("-uiTestCardScaleImage") {
@@ -1405,7 +1383,7 @@ private enum PromoCardAlert: Identifiable {
     }
 }
 
-// MARK: - 设计工具面板
+// MARK: - 卡片设计面板
 
 private struct PromoCardDesignSheet: View {
     @EnvironmentObject private var store: AppStore
@@ -1480,10 +1458,10 @@ private struct PromoCardDesignSheet: View {
                     .padding(20)
                     .padding(.bottom, 20)
                 }
-                .background(C.card)
+                .background(PaperBackground())
                 .onAppear { runDebugTextScrollIfNeeded(proxy: proxy) }
             }
-            .navigationTitle("设计工具")
+            .navigationTitle("卡片设计")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -1525,19 +1503,19 @@ private struct PromoCardDesignSheet: View {
             importedImage: importedImage
         )
         .aspectRatio(config.ratio.aspectRatio(for: config.effectiveExportSize), contentMode: .fit)
+        .frame(maxWidth: config.ratio.isPortrait ? 174 : 308)
         .shadow(color: Color.black.opacity(0.12), radius: 12, x: 0, y: 6)
+        .frame(maxWidth: .infinity)
     }
 
     private var ratioSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             sectionTitle("比例", overline: "RATIO")
-            HStack(spacing: 8) {
-                ForEach(PromoCardRatio.pickerCases) { ratio in
-                    SmallChoiceButton(title: ratio.label, selected: config.ratio == ratio) {
-                        config.ratio = ratio
-                    }
+            Picker("比例", selection: $config.ratio) {
+                ForEach(config.ratio == .classic ? PromoCardRatio.allCases : PromoCardRatio.pickerCases) {
+                    Text($0.label).tag($0)
                 }
-            }
+            }.pickerStyle(.segmented)
         }
     }
 
@@ -1569,12 +1547,7 @@ private struct PromoCardDesignSheet: View {
                         }
                         .padding(11)
                         .frame(maxWidth: .infinity, minHeight: 62, alignment: .topLeading)
-                        .background(config.template == template ? C.limeSoft : C.paperSoft)
-                        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                .stroke(config.template == template ? C.lime.opacity(0.5) : C.lineSoft, lineWidth: 1)
-                        }
+                        .liquidGlassSurface(in: RoundedRectangle(cornerRadius: 16), tint: config.template == template ? C.limeSoft : C.card, interactive: true)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1585,7 +1558,7 @@ private struct PromoCardDesignSheet: View {
     private var themeSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             sectionTitle("主题色", overline: "THEME COLOR")
-            HStack(spacing: 9) {
+            HStack(spacing: 0) {
                 ForEach(PromoCardThemes.presets) { preset in
                     Button {
                         config.themeHex = preset.hex
@@ -1594,7 +1567,7 @@ private struct PromoCardDesignSheet: View {
                         ZStack {
                             Circle()
                                 .fill(Color(hex: preset.hex))
-                                .frame(width: 30, height: 30)
+                                .frame(maxWidth: 26, maxHeight: 26).aspectRatio(1, contentMode: .fit)
                             if config.themeHex.uppercased() == preset.hex.uppercased() {
                                 Image(systemName: "checkmark")
                                     .font(.system(size: 11, weight: .bold))
@@ -1604,6 +1577,7 @@ private struct PromoCardDesignSheet: View {
                         .overlay(Circle().stroke(C.line, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, minHeight: 36)
                     .accessibilityLabel("主题色 \(preset.name)")
                 }
                 ColorPicker("", selection: $customColor, supportsOpacity: false)
@@ -1636,12 +1610,7 @@ private struct PromoCardDesignSheet: View {
                         }
                         .frame(maxWidth: .infinity)
                         .frame(height: 56)
-                        .background(config.cover == kind ? C.limeSoft : C.paperSoft)
-                        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                .stroke(config.cover == kind ? C.lime.opacity(0.5) : C.lineSoft, lineWidth: 1)
-                        }
+                        .liquidGlassSurface(in: RoundedRectangle(cornerRadius: 16), tint: config.cover == kind ? C.limeSoft : C.card, interactive: true)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1664,15 +1633,13 @@ private struct PromoCardDesignSheet: View {
                             .foregroundStyle(C.ink)
                             .padding(.horizontal, 11)
                             .frame(height: 30)
-                            .background(C.lime)
-                            .clipShape(Capsule())
+                            .liquidGlassSurface(in: Capsule(), tint: C.lime, interactive: true)
                     }
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 8)
-                .background(C.paperSoft)
-                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .lensWell(13, color: C.paperSoft)
             }
             if config.cover == .photo {
                 PhotosPicker(selection: $photoItem, matching: .images) {
@@ -1688,8 +1655,7 @@ private struct PromoCardDesignSheet: View {
                     .foregroundStyle(C.inkSoft)
                     .padding(.horizontal, 13)
                     .frame(height: 42)
-                    .background(C.paperSoft)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .lensWell(14, color: C.paperSoft)
                 }
                 .disabled(photoLoading)
             }
@@ -1710,8 +1676,7 @@ private struct PromoCardDesignSheet: View {
                 .tint(C.lime)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
-                .background(C.paperSoft)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .lensWell(14, color: C.paperSoft)
             }
         }
     }
@@ -1736,8 +1701,7 @@ private struct PromoCardDesignSheet: View {
                             .foregroundStyle(C.ink)
                             .frame(maxWidth: .infinity)
                             .frame(height: 36)
-                            .background(C.limeSoft)
-                            .clipShape(Capsule())
+                            .liquidGlassSurface(in: Capsule(), tint: C.limeSoft, interactive: true)
                     }
                     .buttonStyle(.plain)
                     Button(action: onReCutoutImport) {
@@ -1746,8 +1710,7 @@ private struct PromoCardDesignSheet: View {
                             .foregroundStyle(C.inkSoft)
                             .frame(maxWidth: .infinity)
                             .frame(height: 36)
-                            .background(C.paperSoft)
-                            .clipShape(Capsule())
+                            .liquidGlassSurface(in: Capsule(), interactive: true)
                     }
                     .buttonStyle(.plain)
                     if importedCutout {
@@ -1757,8 +1720,7 @@ private struct PromoCardDesignSheet: View {
                                 .foregroundStyle(C.muted)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 36)
-                                .background(C.paperSoft)
-                                .clipShape(Capsule())
+                                .liquidGlassSurface(in: Capsule(), interactive: true)
                         }
                         .buttonStyle(.plain)
                     }
@@ -1766,8 +1728,7 @@ private struct PromoCardDesignSheet: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(C.paperSoft)
-            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .lensWell(15, color: C.paperSoft)
         } else {
             HStack(spacing: 9) {
                 Image(systemName: "photo.badge.arrow.down")
@@ -1784,15 +1745,13 @@ private struct PromoCardDesignSheet: View {
                         .foregroundStyle(C.onAccent)
                         .padding(.horizontal, 12)
                         .frame(height: 30)
-                        .background(C.lime)
-                        .clipShape(Capsule())
+                        .liquidGlassSurface(in: Capsule(), tint: C.lime, interactive: true)
                 }
                 .buttonStyle(.plain)
             }
             .padding(11)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(C.paperSoft)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .lensWell(14, color: C.paperSoft)
         }
     }
 
@@ -1815,7 +1774,7 @@ private struct PromoCardDesignSheet: View {
             )
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("菜单价格 ¥").font(.system(size: 12, weight: .medium)).foregroundStyle(C.inkSoft)
+                    Text("单杯价格 ¥").font(.system(size: 12, weight: .medium)).foregroundStyle(C.inkSoft)
                     Text("显示在卡片右上角与菜单列表，可留空").font(.system(size: 9.5)).foregroundStyle(C.muted)
                 }
                 Spacer()
@@ -1825,8 +1784,7 @@ private struct PromoCardDesignSheet: View {
                     .font(.mono(15))
                     .frame(width: 84, height: 38)
                     .padding(.horizontal, 10)
-                    .background(C.paperSoft)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .lensWell(12, color: C.paperSoft)
             }
             BrewTextField(label: "副标题（可选，小字）", placeholder: "风味、口感、适合的场景", text: $config.subtitle, limit: 80)
             BrewTextField(
@@ -1879,8 +1837,7 @@ private struct PromoCardDesignSheet: View {
                         .foregroundStyle(C.inkSoft)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
-                        .background(C.paperSoft)
-                        .clipShape(Capsule())
+                        .liquidGlassSurface(in: Capsule(), interactive: true)
                 }
                 Spacer(minLength: 0)
             }
@@ -2143,7 +2100,7 @@ private struct PromoCardIllustrationSheet: View {
                 .padding(20)
                 .padding(.bottom, 20)
             }
-            .background(C.card)
+            .background(PaperBackground())
             .navigationTitle("AI 插画")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -2216,15 +2173,13 @@ private struct PromoCardIllustrationSheet: View {
                     .foregroundStyle(C.ink)
                     .padding(.horizontal, 14)
                     .frame(height: 34)
-                    .background(C.lime)
-                    .clipShape(Capsule())
+                    .liquidGlassSurface(in: Capsule(), tint: C.lime, interactive: true)
             }
             .buttonStyle(.plain)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(C.paperSoft)
-        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .lensWell(17, color: C.paperSoft)
     }
 
     private var promptSection: some View {
@@ -2286,8 +2241,7 @@ private struct PromoCardIllustrationSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(11)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(C.paperSoft)
-                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    .lensWell(13, color: C.paperSoft)
             }
         }
         .onChange(of: prompt) { _, newValue in
@@ -2327,8 +2281,7 @@ private struct PromoCardIllustrationSheet: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(C.limeSoft.opacity(0.7))
-        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .lensWell(17, color: C.limeSoft)
     }
 
     private func errorCard(_ message: String) -> some View {
@@ -2353,16 +2306,14 @@ private struct PromoCardIllustrationSheet: View {
                     .foregroundStyle(C.ink)
                     .padding(.horizontal, 14)
                     .frame(height: 34)
-                    .background(C.limeSoft)
-                    .clipShape(Capsule())
+                    .liquidGlassSurface(in: Capsule(), tint: C.limeSoft, interactive: true)
             }
             .buttonStyle(.plain)
             .disabled(generating)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(C.rose.opacity(0.6))
-        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .lensWell(17, color: C.rose)
     }
 
     private var isProcessingWarning: Bool {
@@ -2435,8 +2386,7 @@ private struct PromoCardIllustrationSheet: View {
                         .foregroundStyle(C.ink)
                         .frame(maxWidth: .infinity)
                         .frame(height: 40)
-                        .background(C.limeSoft)
-                        .clipShape(Capsule())
+                        .liquidGlassSurface(in: Capsule(), tint: C.limeSoft, interactive: true)
                 }
                 .buttonStyle(.plain)
                 .disabled(generating || processingCutout)
@@ -2448,8 +2398,7 @@ private struct PromoCardIllustrationSheet: View {
                         .foregroundStyle(C.ink)
                         .frame(maxWidth: .infinity)
                         .frame(height: 40)
-                        .background(C.paperSoft)
-                        .clipShape(Capsule())
+                        .liquidGlassSurface(in: Capsule(), interactive: true)
                 }
                 .buttonStyle(.plain)
                 .disabled(savingCutout)
@@ -2463,8 +2412,7 @@ private struct PromoCardIllustrationSheet: View {
                         .foregroundStyle(C.inkSoft)
                         .frame(maxWidth: .infinity)
                         .frame(height: 40)
-                        .background(C.paperSoft)
-                        .clipShape(Capsule())
+                        .liquidGlassSurface(in: Capsule(), interactive: true)
                 }
                 .buttonStyle(.plain)
                 if config.illustrationRawImagePath != nil {
@@ -2476,8 +2424,7 @@ private struct PromoCardIllustrationSheet: View {
                             .foregroundStyle(C.inkSoft)
                             .frame(maxWidth: .infinity)
                             .frame(height: 40)
-                            .background(C.paperSoft)
-                            .clipShape(Capsule())
+                            .liquidGlassSurface(in: Capsule(), interactive: true)
                     }
                     .buttonStyle(.plain)
                     .disabled(processingCutout || generating)
@@ -2491,15 +2438,13 @@ private struct PromoCardIllustrationSheet: View {
                     .foregroundStyle(C.onAccent)
                     .frame(maxWidth: .infinity)
                     .frame(height: 42)
-                    .background(C.lime)
-                    .clipShape(Capsule())
+                    .liquidGlassSurface(in: Capsule(), tint: C.lime, interactive: true)
             }
             .buttonStyle(.plain)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(C.limeSoft.opacity(0.7))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .lensWell(18, color: C.limeSoft)
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(C.lime.opacity(0.4), lineWidth: 1)
@@ -2567,8 +2512,7 @@ private struct PromoCardIllustrationSheet: View {
                         .foregroundStyle(C.ink)
                         .frame(maxWidth: .infinity)
                         .frame(height: 36)
-                        .background(C.limeSoft)
-                        .clipShape(Capsule())
+                        .liquidGlassSurface(in: Capsule(), tint: C.limeSoft, interactive: true)
                 }
                 .buttonStyle(.plain)
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
@@ -2580,8 +2524,7 @@ private struct PromoCardIllustrationSheet: View {
                             .foregroundStyle(C.inkSoft)
                             .frame(maxWidth: .infinity)
                             .frame(height: 36)
-                            .background(C.paperSoft)
-                            .clipShape(Capsule())
+                            .liquidGlassSurface(in: Capsule(), interactive: true)
                     }
                     .buttonStyle(.plain)
                 }
@@ -2613,8 +2556,7 @@ private struct PromoCardIllustrationSheet: View {
                     .foregroundStyle(C.forest)
                     .frame(maxWidth: .infinity)
                     .frame(height: 36)
-                    .background(C.limeSoft)
-                    .clipShape(Capsule())
+                    .liquidGlassSurface(in: Capsule(), tint: C.limeSoft, interactive: true)
                 }
                 .buttonStyle(.plain)
                 Button {
@@ -2625,8 +2567,7 @@ private struct PromoCardIllustrationSheet: View {
                         .foregroundStyle(C.onAccent)
                         .frame(maxWidth: .infinity)
                         .frame(height: 40)
-                        .background(C.lime)
-                        .clipShape(Capsule())
+                        .liquidGlassSurface(in: Capsule(), tint: C.lime, interactive: true)
                 }
                 .buttonStyle(.plain)
                 .disabled(generating || processingCutout)
@@ -2634,8 +2575,7 @@ private struct PromoCardIllustrationSheet: View {
         }
         .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(C.paperSoft)
-        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .lensWell(17, color: C.paperSoft)
     }
 
     // MARK: - 实物图 → prompt
@@ -2988,7 +2928,7 @@ private struct PromoCardAISheet: View {
                 .padding(20)
                 .padding(.bottom, 20)
             }
-            .background(C.card)
+            .background(PaperBackground())
             .navigationTitle("AI 灵感")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -3043,15 +2983,13 @@ private struct PromoCardAISheet: View {
                     .foregroundStyle(C.ink)
                     .padding(.horizontal, 14)
                     .frame(height: 34)
-                    .background(C.lime)
-                    .clipShape(Capsule())
+                    .liquidGlassSurface(in: Capsule(), tint: C.lime, interactive: true)
             }
             .buttonStyle(.plain)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(C.paperSoft)
-        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .lensWell(17, color: C.paperSoft)
     }
 
     private var descriptionSection: some View {
@@ -3088,16 +3026,14 @@ private struct PromoCardAISheet: View {
                     .foregroundStyle(C.ink)
                     .padding(.horizontal, 14)
                     .frame(height: 34)
-                    .background(C.limeSoft)
-                    .clipShape(Capsule())
+                    .liquidGlassSurface(in: Capsule(), tint: C.limeSoft, interactive: true)
             }
             .buttonStyle(.plain)
             .disabled(generating)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(C.rose.opacity(0.6))
-        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .lensWell(17, color: C.rose)
     }
 
     private func resultCard(_ result: AIGeneratedCopy) -> some View {
@@ -3130,8 +3066,7 @@ private struct PromoCardAISheet: View {
                             .foregroundStyle(C.forest)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3.5)
-                            .background(C.limeSoft)
-                            .clipShape(Capsule())
+                            .liquidGlassSurface(in: Capsule(), tint: C.limeSoft, interactive: true)
                     }
                     Spacer(minLength: 0)
                 }
@@ -3147,15 +3082,13 @@ private struct PromoCardAISheet: View {
                     .foregroundStyle(C.ink)
                     .padding(.horizontal, 14)
                     .frame(height: 36)
-                    .background(C.lime)
-                    .clipShape(Capsule())
+                    .liquidGlassSurface(in: Capsule(), tint: C.lime, interactive: true)
             }
             .buttonStyle(.plain)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(C.limeSoft.opacity(0.7))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .lensWell(18, color: C.limeSoft)
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(C.lime.opacity(0.4), lineWidth: 1)

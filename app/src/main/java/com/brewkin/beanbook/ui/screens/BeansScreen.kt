@@ -1,6 +1,8 @@
 package com.brewkin.beanbook.ui.screens
 
+import com.brewkin.beanbook.ui.components.GlassSegments
 import androidx.compose.foundation.background
+import com.brewkin.beanbook.ui.components.lens
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -48,13 +50,17 @@ import com.brewkin.beanbook.ui.components.EmptyHint
 import com.brewkin.beanbook.ui.components.Overline
 import com.brewkin.beanbook.ui.components.PlusIcon
 import com.brewkin.beanbook.ui.components.PrimaryButton
-import com.brewkin.beanbook.ui.components.SelectableChip
 import com.brewkin.beanbook.ui.components.StatusTag
 import com.brewkin.beanbook.ui.theme.BrewColors
 import com.brewkin.beanbook.ui.theme.formatGrams
-import com.brewkin.beanbook.ui.theme.hexColor
 import com.brewkin.beanbook.ui.theme.originFlag
 import java.io.File
+import com.brewkin.beanbook.ui.components.paperTone
+import com.brewkin.beanbook.ui.components.frostPanel
+import com.brewkin.beanbook.ui.components.ChevronRightIcon
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.brewkin.beanbook.R
 
 private enum class BeanFilter(val label: String) {
     ALL("全部"),
@@ -91,77 +97,34 @@ fun BeansScreen(
             .background(BrewColors.Paper)
             .statusBarsPadding(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 132.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Overline("BEAN SHELF")
-                    Spacer(Modifier.height(5.dp))
                     Text(
                         "豆仓",
                         style = MaterialTheme.typography.displayMedium,
                         color = BrewColors.Ink
                     )
+                    Text("共 ${state.beans.size} 支咖啡豆  ·  剩余 ${formatGrams(state.totalRemaining())}", fontSize = 14.sp, color = BrewColors.InkSoft)
                 }
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(BrewColors.Lime)
-                        .border(0.dp, BrewColors.Lime, CircleShape)
-                        .clickable(onClick = onAddBean)
-                        .semantics { contentDescription = "添加豆子" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    PlusIcon(Modifier.size(22.dp), BrewColors.Ink)
+                Row(Modifier.height(41.dp).lens(CircleShape, BrewColors.Ink, true)
+                    .clickable(onClick = onAddBean).semantics { contentDescription = "添加豆子" }
+                    .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PlusIcon(Modifier.size(16.dp), BrewColors.PaperSoft)
+                    Text(" 添加", color = BrewColors.PaperSoft, fontSize = 14.sp)
                 }
             }
         }
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "豆仓总库存",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = BrewColors.Muted
-                )
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    formatGrams(state.totalRemaining()),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = BrewColors.Forest
-                )
-                Spacer(Modifier.width(10.dp))
-                Box(
-                    Modifier
-                        .size(4.dp)
-                        .clip(CircleShape)
-                        .background(BrewColors.Lime)
-                )
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    "${state.beans.size} 支在架",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BrewColors.Muted
-                )
-            }
-        }
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(BeanFilter.entries) { item ->
-                    SelectableChip(
-                        text = item.label,
-                        selected = selectedFilter == item.name,
-                        onClick = { selectedFilter = item.name }
-                    )
-                }
-            }
+            GlassSegments(BeanFilter.entries, filter, { it.label }) { selectedFilter = it.name }
         }
         if (state.beans.isEmpty()) {
             item {
                 EmptyHint(
                     title = "收下第一支豆子",
-                    body = "拍一张豆袋照片，我们会自动把背景去掉。豆名、烘焙度、风味和克重，都可以慢慢补。",
+                    body = "拍豆袋照片自动抠图；豆名、烘焙度、克重可稍后补。",
                     action = {
                         PrimaryButton("添加豆子", onAddBean, Modifier.width(170.dp))
                     }
@@ -175,25 +138,8 @@ fun BeansScreen(
                 )
             }
         } else {
-            val pairs = filtered.chunked(2)
-            items(pairs.size) { index ->
-                val rowItems = pairs[index]
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    rowItems.forEach { bean ->
-                        BeanShelfCard(
-                            bean = bean,
-                            imageFile = imageFile(bean),
-                            modifier = Modifier.weight(1f),
-                            onClick = { onOpenBean(bean.id) }
-                        )
-                    }
-                    if (rowItems.size == 1) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
+            items(filtered, key={it.id}) { bean ->
+                BeanShelfCard(bean, imageFile(bean), Modifier.fillMaxWidth()) { onOpenBean(bean.id) }
             }
             item {
                 BeanShelfNote()
@@ -209,107 +155,39 @@ private fun BeanShelfCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val status = bean.status()
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(28.dp),
-        color = BrewColors.Card,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BrewColors.LineSoft)
-    ) {
-        Column {
-            Box {
-                BeanArtwork(
-                    bean = bean,
-                    imageFile = imageFile,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(158.dp)
-                        .padding(8.dp),
-                    radius = 22.dp
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(16.dp)
-                        .clip(CircleShape)
-                        .background(BrewColors.Card.copy(alpha = 0.82f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        "第${bean.ageDays()}天",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp),
-                        color = BrewColors.InkSoft
-                    )
-                }
+    Row(modifier.frostPanel(27.dp,bean.paperTone).clickable(onClick=onClick).padding(17.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+        BeanArtwork(bean,imageFile,Modifier.size(92.dp,135.dp).rotate(-7f),showStatus=false,bare=true)
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+                StatusTag(bean.status())
+                Text("第 ${bean.ageDays()} 天",fontSize=11.sp,color=BrewColors.InkSoft)
             }
-            Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 5.dp, bottom = 15.dp)) {
-                Text(
-                    bean.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = BrewColors.Ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "${originFlag(bean.origin)} ${bean.displayOrigin}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BrewColors.Muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "${bean.roaster.ifBlank { "未记录烘焙商" }} · ${bean.process}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BrewColors.Muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        formatGrams(bean.remainingGrams),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = status.inkHex.hexColor()
-                    )
-                    Text(
-                        " / ${formatGrams(bean.totalGrams)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BrewColors.Muted
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Box(
-                        Modifier
-                            .clip(CircleShape)
-                            .background(BrewColors.PaperSoft)
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            bean.roast.short,
-                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp),
-                            color = BrewColors.InkSoft
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(BrewColors.LineSoft)
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(bean.remainingRatio())
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(status.inkHex.hexColor().copy(alpha = 0.72f))
-                    )
-                }
+            Text(bean.name,fontSize=18.sp,lineHeight=23.sp,fontWeight=FontWeight.Bold,letterSpacing=(-.4).sp,color=BrewColors.Ink,maxLines=2,overflow=TextOverflow.Ellipsis)
+            Text("${originFlag(bean.origin)} ${bean.displayOrigin} · ${bean.roast.label}",fontSize=12.sp,lineHeight=16.sp,color=BrewColors.InkSoft)
+            Text("${bean.roaster.ifBlank { "未记录烘焙商" }} · ${bean.process}",fontSize=12.sp,lineHeight=16.sp,color=BrewColors.InkSoft)
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(formatGrams(bean.remainingGrams),fontSize=19.sp,fontWeight=FontWeight.SemiBold,color=BrewColors.Ink)
+                Text(" / ${formatGrams(bean.totalGrams)}",Modifier.weight(1f),fontSize=12.sp,color=BrewColors.InkSoft)
+                Text("↗",fontSize=13.sp,color=BrewColors.InkSoft)
             }
+            Box(Modifier.fillMaxWidth().height(5.dp).background(BrewColors.LineSoft,CircleShape)) {
+                Box(Modifier.fillMaxWidth(bean.remainingRatio().coerceIn(0f,1f)).height(5.dp).background(BrewColors.LimeDeep,CircleShape))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun StockGauge(ratio: Float) {
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(18.dp)) {
+        val step = size.width / 30f
+        repeat(30) { i ->
+            val h = size.height * if (i % 5 == 0) 1f else .64f
+            drawLine(if (i < ratio * 30) BrewColors.Lime else BrewColors.Ink.copy(alpha = .15f),
+                androidx.compose.ui.geometry.Offset((i+.28f)*step, (size.height-h)/2),
+                androidx.compose.ui.geometry.Offset((i+.28f)*step, (size.height+h)/2),
+                step*.56f, androidx.compose.ui.graphics.StrokeCap.Round)
         }
     }
 }
@@ -319,8 +197,7 @@ private fun BeanShelfNote() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(BrewColors.PaperSoft)
+            .frostPanel(18.dp)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -332,7 +209,7 @@ private fun BeanShelfNote() {
         )
         Spacer(Modifier.width(9.dp))
         Text(
-            "照片会自动抠图。点开豆子，可以调克数、看赏味期和用它调过的杯。",
+            "照片会自动抠图。轻点咖啡豆，调整余量、查看赏味期和相关配方。",
             style = MaterialTheme.typography.bodySmall,
             color = BrewColors.Muted
         )

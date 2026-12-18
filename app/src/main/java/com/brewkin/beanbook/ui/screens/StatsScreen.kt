@@ -1,6 +1,8 @@
 package com.brewkin.beanbook.ui.screens
 
+import com.brewkin.beanbook.ui.components.GlassSegments
 import androidx.compose.foundation.Canvas
+import com.brewkin.beanbook.ui.components.frostPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,8 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.brewkin.beanbook.ui.components.lens
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -55,7 +56,6 @@ import com.brewkin.beanbook.ui.components.CupIcon
 import com.brewkin.beanbook.ui.components.DotSeparator
 import com.brewkin.beanbook.ui.components.Overline
 import com.brewkin.beanbook.ui.components.PrimaryButton
-import com.brewkin.beanbook.ui.components.SelectableChip
 import com.brewkin.beanbook.ui.components.SectionHeading
 import com.brewkin.beanbook.ui.components.SurfaceCard
 import com.brewkin.beanbook.ui.components.TagPill
@@ -135,28 +135,15 @@ fun StatsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column {
-                Overline("YOUR COFFEE DATA")
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    "统计",
-                    style = MaterialTheme.typography.displayMedium,
-                    color = BrewColors.Ink
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "把每一杯，慢慢变成自己的口味地图。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = BrewColors.Muted
-                )
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Text("冲煮统计",Modifier.weight(1f),style=MaterialTheme.typography.displayMedium,color=BrewColors.Ink)
+                com.brewkin.beanbook.ui.components.CircleIconButton(onClick=onOpenSettings,description="设置与数据") {
+                    com.brewkin.beanbook.ui.components.SlidersIcon(Modifier.size(18.dp),BrewColors.Ink)
+                }
             }
         }
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(StatRange.entries) { item ->
-                    SelectableChip(item.label, rangeName == item.name, { rangeName = item.name })
-                }
-            }
+            GlassSegments(StatRange.entries, range, { it.label }) { rangeName = it.name }
         }
         item {
             StatsHero(
@@ -168,12 +155,6 @@ fun StatsScreen(
                 previousCount = previousCount,
                 rangeLabel = range.label,
                 onMake = onMake
-            )
-        }
-        item {
-            SectionHeading(
-                title = "冲煮节奏",
-                overline = "BREW RHYTHM"
             )
         }
         item {
@@ -248,8 +229,7 @@ private fun SettingsEntryCard(onClick: () -> Unit) {
             Box(
                 Modifier
                     .size(44.dp)
-                    .clip(CircleShape)
-                    .background(BrewColors.LimeSoft),
+                    .lens(CircleShape, BrewColors.LimeSoft, true),
                 contentAlignment = Alignment.Center
             ) {
                 Text("⚙", style = MaterialTheme.typography.headlineSmall, color = BrewColors.Forest)
@@ -280,117 +260,43 @@ private fun StatsHero(
     rangeLabel: String,
     onMake: () -> Unit
 ) {
-    SurfaceCard(
-        modifier = Modifier.fillMaxWidth(),
-        color = BrewColors.InkSolid,
-        border = null
-    ) {
-        Box {
-            Canvas(Modifier.fillMaxWidth().height(210.dp)) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(BrewColors.Lime.copy(alpha = 0.32f), Color.Transparent),
-                        center = Offset(size.width * 0.83f, size.height * 0.2f),
-                        radius = size.width * 0.55f
-                    ),
-                    radius = size.width * 0.55f,
-                    center = Offset(size.width * 0.83f, size.height * 0.2f)
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.04f),
-                    radius = size.width * 0.22f,
-                    center = Offset(size.width * 0.87f, size.height * 0.66f)
-                )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().frostPanel(28.dp,BrewColors.Peach).padding(22.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Text("$rangeLabel · 冲煮",color=BrewColors.InkSoft,fontSize=13.sp)
+                Text("$cups 杯",fontSize=if(cups>999) 28.sp else 42.sp,lineHeight=52.sp,fontWeight=FontWeight.SemiBold,color=BrewColors.Ink,maxLines=1)
+                val delta = cups - (previousCount ?: 0)
+                val change = when { delta==0 -> "持平"; delta>0 -> "+$delta 杯"; else -> "$delta 杯" }
+                Text(if(previousCount==null) "全部记录" else "较上期  $change",fontSize=12.sp,color=BrewColors.Forest)
             }
-            Column(Modifier.padding(20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Overline("TOTAL BREWS · $rangeLabel", color = BrewColors.Lime)
-                    Spacer(Modifier.weight(1f))
-                    Box(
-                        Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.08f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CupIcon(Modifier.size(23.dp), BrewColors.Lime)
-                    }
+            Box(Modifier.size(118.dp).padding(6.dp),contentAlignment=Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val arc = Stroke(width=10.dp.toPx(),cap=StrokeCap.Round)
+                    drawCircle(BrewColors.Ink.copy(alpha=.08f),style=arc)
+                    if(average>0) drawArc(BrewColors.Lime,-90f,(average*72).toFloat(),false,style=arc)
                 }
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        cups.toString(),
-                        style = MaterialTheme.typography.displayLarge.copy(
-                            fontFamily = DMMono,
-                            fontSize = 54.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = Color.White
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "杯",
-                        modifier = Modifier.padding(bottom = 11.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.55f)
-                    )
-                    Spacer(Modifier.weight(1f))
-                    val deltaText = when {
-                        previousCount == null -> "本机记录"
-                        cups == 0 && previousCount == 0 -> "等第一杯"
-                        cups > previousCount -> "+${cups - previousCount} 杯"
-                        cups < previousCount -> "${cups - previousCount} 杯"
-                        else -> "持平"
-                    }
-                    TagPill(
-                        text = deltaText,
-                        background = Color.White.copy(alpha = 0.09f),
-                        foreground = BrewColors.Lime,
-                        dotColor = if (previousCount != null) BrewColors.Lime else null
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    if (cups == 0) "杯里还空着，去倒进今天的味道。" else "和上一个${rangeLabel.removePrefix("近 ").replace(" ", "")}比",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.48f)
-                )
-                Spacer(Modifier.height(18.dp))
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
-                Spacer(Modifier.height(14.dp))
-                Row {
-                    DarkStat("${String.format(Locale.US, "%.1f", average)}", "平均评分", Modifier.weight(1f))
-                    DarkStat("$beanCount", "用过的豆", Modifier.weight(1f))
-                    DarkStat("${beanUsed}g", "累计用豆", Modifier.weight(1f))
-                    DarkStat(if (streak == 0) "—" else "$streak", "连续天数", Modifier.weight(1f))
-                }
-                if (cups == 0) {
-                    Spacer(Modifier.height(16.dp))
-                    PrimaryButton(
-                        text = "去调第一杯",
-                        onClick = onMake,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text(if(average==0.0) "—" else String.format(Locale.US,"%.1f",average),fontWeight=FontWeight.SemiBold,fontSize=29.sp,color=BrewColors.Ink)
+                    Text("平均评分",fontSize=11.sp,color=BrewColors.InkSoft)
                 }
             }
         }
+        Row(Modifier.fillMaxWidth().frostPanel(24.dp,BrewColors.Sky).padding(vertical=8.dp)) {
+            MetricTile("$beanCount", "用过的豆", Modifier.weight(1f))
+            MetricTile("${beanUsed}g", "累计用豆", Modifier.weight(1f))
+            MetricTile(if (streak == 0) "—" else "$streak", "连续天数", Modifier.weight(1f))
+        }
+        if (cups == 0) PrimaryButton("去调一杯", onMake, Modifier.fillMaxWidth())
     }
 }
 
 @Composable
-private fun DarkStat(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            value,
-            style = MaterialTheme.typography.titleMedium.copy(fontFamily = DMMono),
-            color = Color.White
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.1.sp),
-            color = Color.White.copy(alpha = 0.42f)
-        )
+private fun MetricTile(value: String, label: String, modifier: Modifier) {
+    Column(modifier.height(55.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+        Text(value, fontSize = if (value.length > 5) 14.sp else 19.sp, fontWeight = FontWeight.SemiBold, color = BrewColors.Ink, maxLines = 1)
+        Text(label, fontSize = 11.sp, color = BrewColors.InkSoft)
     }
 }
 
@@ -406,13 +312,13 @@ private fun ActivityCard(allRecipes: List<Recipe>) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "最近 7 天",
+                        "冲煮节奏",
                         style = MaterialTheme.typography.titleMedium,
                         color = BrewColors.Ink
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        "一周的咖啡因轨迹",
+                        "最近 7 天 · 每日杯数",
                         style = MaterialTheme.typography.bodySmall,
                         color = BrewColors.Muted
                     )
@@ -432,7 +338,7 @@ private fun ActivityCard(allRecipes: List<Recipe>) {
                 days.forEachIndexed { index, date ->
                     val count = counts[index]
                     val isToday = date == today
-                    val barHeight = if (count == 0) 5.dp else (8 + count.toFloat() / max * 52f).dp
+                    val barHeight = if (count == 0) 5.dp else (8 + count.toFloat() / max * 69f).dp
                     Column(
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -444,26 +350,26 @@ private fun ActivityCard(allRecipes: List<Recipe>) {
                         )
                         Spacer(Modifier.height(5.dp))
                         Box(
-                            modifier = Modifier.height(64.dp),
+                            modifier = Modifier.size(25.dp, 77.dp).background(BrewColors.PaperSoft, CircleShape),
                             contentAlignment = Alignment.BottomCenter
                         ) {
                             Box(
                                 Modifier
-                                    .width(if (isToday) 24.dp else 20.dp)
+                                    .width(25.dp)
                                     .height(barHeight)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(CircleShape)
                                     .background(
                                         when {
-                                            count == 0 -> BrewColors.LineSoft
-                                            isToday -> BrewColors.Lime
-                                            else -> BrewColors.Lime.copy(alpha = 0.46f)
+                                            count == 0 -> BrewColors.Line
+                                            isToday -> BrewColors.Ink
+                                            else -> BrewColors.Lime
                                         }
                                     )
                             )
                         }
                         Spacer(Modifier.height(7.dp))
                         Text(
-                            weekdayShort(date),
+                            if (isToday) "今" else weekdayShort(date),
                             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
                             color = if (isToday) BrewColors.Ink else BrewColors.Muted
                         )
@@ -877,8 +783,7 @@ private fun InventoryCard(state: AppState, onSeeBeans: () -> Unit) {
                     Modifier
                         .fillMaxWidth(ratio)
                         .height(6.dp)
-                        .clip(CircleShape)
-                        .background(BrewColors.Lime)
+                        .lens(CircleShape, BrewColors.Lime, true)
                 )
             }
             Spacer(Modifier.height(13.dp))

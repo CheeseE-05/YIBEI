@@ -1,0 +1,181 @@
+name: Build unsigned iOS IPA & screenshots
+
+# 手动触发：云端 macOS runner 自带完整 Xcode，一条流水线完成
+#   1) 模拟器 Debug 构建 + 逐页截图（可选）
+#   2) 真机 Release 无签名构建
+#   3) 打包未签名 IPA（含 SHA256）
+#   4) 上传 IPA / 截图 artifacts
+#
+# 注意：工程没有 UI test target，这里只做 build + simctl 截图，不跑 xcodebuild test。
+# 不下载任何大文件，只使用 runner 预装的 Xcode 与模拟器运行时。
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_screenshots:
+        description: "构建模拟器版并抓取截图（关闭可节省 macOS CI 时间）"
+        required: false
+        default: true
+        type: boolean
+      sim_name:
+        description: "模拟器名称，例如 iPhone 16 Pro；留空自动选择（优先 iPhone 17/16 系列）"
+        required: false
+        default: ""
+        type: string
+      require_liquid_glass:
+        description: "要求 Xcode ≥ 26（Liquid Glass 必需）；设为 false 时旧 Xcode 只回退毛玻璃、不报错"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-unsigned-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TABS: home beans maker menu stats
+
+jobs:
+  build:
+    name: Build IPA & screenshots
+    # Liquid Glass（.glassEffect）需要 Xcode 26+ / iOS 26 SDK。
+    # 若你的仓库暂时没有 macos-26 runner，可改成 macos-15（前提是镜像里带 Xcode 26+），
+    # 或手动触发时把 require_liquid_glass 设为 false 接受无玻璃回退构建。
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select latest available Xcode
+        env:
+          REQUIRE_LIQUID_GLASS: ${{ inputs.require_liquid_glass }}
+        run: |
+          set -euo pipefail
+          echo "已安装的 Xcode："
+          ls -1 /Applications | grep -E '^Xcode.*\.app$' || true
+
+          # 自动挑选 /Applications 下版本号最新的正式版 Xcode（排除 beta）；
+          # macos-26 runner 通常带 Xcode 26/27.x；macos-15 镜像也可能带 26.x。
+          # 用 python3 比较版本号（不依赖 macOS sort 的 -V 支持）。
+          latest="$(python3 -c '
+          import glob, os, re
+          candidates = []
+          for path in glob.glob("/Applications/Xcode*.app"):
+              name = os.path.basename(path)
+              if "beta" in name.lower():
+                  continue
+              m = re.match(r"Xcode_?(\d+)(?:\.(\d+))?(?:\.(\d+))?", name)
+              key = tuple(int(g) if g else 0 for g in (m.groups() if m else (0, 0, 0)))
+              candidates.append((key, path))
+          if not candidates:
+              raise SystemExit(1)
+          print(max(candidates)[1])
+          ' 2>/dev/null || true)"
+          if [ -z "$latest" ]; then
+            echo "::error::找不到 /Applications/Xcode*.app，runner 上没有可用 Xcode"
+            exit 1
+          fi
+          echo "选择：$latest"
+          if ! sudo -n xcode-select -s "$latest/Contents/Developer" 2>/dev/null; then
+            echo "::warning::无法切换 Xcode（没有免密 sudo），继续使用当前默认 Xcode"
+          fi
+          sudo -n xcodebuild -license accept >/dev/null 2>&1 || true
+
+          xcodebuild -version
+          major="$(xcodebuild -version 2>/dev/null | sed -n 's/^Xcode \([0-9][0-9]*\).*/\1/p')"
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || echo '未知')"
+          echo "Xcode major: ${major:-未知}, iphoneos SDK: $sdk"
+          if [ -n "$major" ] && [ "$major" -lt 26 ]; then
+            if [ "${REQUIRE_LIQUID_GLASS:-true}" = "true" ]; then
+              echo "::error::runner 上最高 Xcode 为 $major（< 26），无法编译 Liquid Glass 底栏。请改用 macos-26（或更高）runner，或在手动触发时把 require_liquid_glass 设为 false。"
+              exit 1
+            fi
+            echo "::warning::当前 Xcode $major < 26：本次构建自动回退毛玻璃底栏，不含 Liquid Glass。"
+          fi
+          echo "XCODE_MAJOR=${major:-0}" >> "$GITHUB_ENV"
+          if [ -n "$major" ] && [ "$major" -ge 26 ]; then
+            echo "LIQUID_GLASS=yes" >> "$GITHUB_ENV"
+          else
+            echo "LIQUID_GLASS=no（Xcode < 26，自动回退毛玻璃）" >> "$GITHUB_ENV"
+          fi
+
+      - name: Show Xcode & simulator runtimes
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          echo "---"
+          xcrun simctl list runtimes
+
+      - name: Build simulator app (Debug)
+        if: ${{ inputs.run_screenshots }}
+        env:
+          SIM_NAME: ${{ inputs.sim_name }}
+        run: bash ios/scripts/build-simulator.sh
+
+      - name: Capture simulator screenshots
+        id: screenshots
+        if: ${{ inputs.run_screenshots }}
+        continue-on-error: true
+        env:
+          SIM_NAME: ${{ inputs.sim_name }}
+        run: bash ios/scripts/run-simulator-screenshots.sh --skip-build
+
+      - name: Build device app (Release, unsigned)
+        run: bash ios/scripts/build-device-unsigned.sh
+
+      - name: Package unsigned IPA
+        run: bash ios/scripts/package-ipa.sh
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: BeanBook-unsigned-ipa
+          path: |
+            dist/*.ipa
+            dist/*.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload simulator screenshots
+        if: ${{ inputs.run_screenshots }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: BeanBook-simulator-screenshots
+          path: |
+            ios/artifacts/screenshots/*.png
+            ios/artifacts/screenshots/build-info.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Write job summary
+        if: always()
+        run: |
+          set -uo pipefail
+          {
+            echo "## 忆杯手记 iOS 构建结果"
+            echo ""
+            echo "- Xcode: \`$(xcodebuild -version 2>/dev/null | head -1 || true)\`"
+            echo "- Liquid Glass: ${LIQUID_GLASS:-未知}"
+            ipa="$(find dist -maxdepth 1 -name '*.ipa' -print -quit 2>/dev/null || true)"
+            if [ -n "$ipa" ]; then
+              echo "- 未签名 IPA: \`$(basename "$ipa")\`（$(du -h "$ipa" | cut -f1)）"
+              sha_file="${ipa}.sha256"
+              if [ -f "$sha_file" ]; then
+                echo "- SHA256: \`$(awk '{print $1}' "$sha_file")\`"
+              fi
+            else
+              echo "- 未签名 IPA: **未生成**"
+            fi
+            if [ -d ios/artifacts/screenshots ]; then
+              count="$(find ios/artifacts/screenshots -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
+              echo "- 模拟器截图: ${count} 张（截图步骤结果: ${{ steps.screenshots.outcome }}）"
+            else
+              echo "- 模拟器截图: 未生成（截图步骤结果: ${{ steps.screenshots.outcome }}）"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

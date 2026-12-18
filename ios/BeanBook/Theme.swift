@@ -98,78 +98,98 @@ enum C {
     }
 
     // 背景与表面
-    static let paper = adaptive("EDECE7", "12110F")
-    static let paperSoft = adaptive("F3F2EE", "1A1815")
-    static let card = adaptive("FBFAF7", "24211D")
+    static let paper = adaptive("F7F6F2", "151515")
+    static let paperSoft = adaptive("EDEBE6", "242321")
+    static let card = adaptive("FFFFFF", "302E2B")
     static let pure = Color.white
 
     // 文字
-    static let ink = adaptive("26231F", "F3F0E8")
-    static let inkSoft = adaptive("48433C", "D2CCBF")
-    static let muted = adaptive("8E897E", "A49D8F")
-    static let mutedLight = adaptive("B4AFA4", "777168")
+    static let ink = adaptive("24211E", "F6F6F8")
+    static let inkSoft = adaptive("524C46", "D8D9E1")
+    static let muted = adaptive("736D66", "B0B1BE")
+    static let mutedLight = adaptive("89837A", "9596A2")
 
     // 分隔线
-    static let line = adaptive("DFDCD3", "3B3833")
-    static let lineSoft = adaptive("E9E6DF", "322F2A")
+    static let line = adaptive("DDDAD5", "41434C")
+    static let lineSoft = adaptive("EAE6DF", "353640")
 
     // 深色对比卡片（黑卡 + 白字）语义色
-    static let contrast = adaptive("1F1D1A", "2B2823")
-    static let contrastSoft = adaptive("2A2722", "35312B")
-    static let onContrast = Color(hex: "F6F3EA")
-    /// 品牌亮色（lime）按钮上的文字色：浅/暗两种模式下都保持深墨色，保证对比度。
-    static let onAccent = Color(hex: "26231F")
+    static let contrast = adaptive("22232A", "292A33")
+    static let contrastSoft = adaptive("373943", "353744")
+    static let onContrast = Color(hex: "F9F9FC")
+    /// 品牌亮色按钮上的文字色：浅/暗两种模式下都保持深墨色，保证对比度。
+    static let onAccent = Color(hex: "24211E")
 
     // 品牌与点缀
-    static let lime = Color(hex: "A3CD39")
-    static let limeDeep = adaptive("7FA51D", "B7DE4B")
-    static let limeSoft = adaptive("EAF2CE", "2F3A1B")
-    static let butter = adaptive("F3E8BE", "3B321D")
-    static let butterDeep = adaptive("D7BC62", "D7BC62")
-    static let rose = adaptive("F0DEDA", "3B2925")
-    static let roseDeep = adaptive("B77A6A", "D69A88")
-    static let sky = adaptive("DDE9EF", "22303A")
-    static let skyDeep = adaptive("6E8F9D", "93B7C6")
-    static let peach = adaptive("F1E3C9", "3A3121")
-    static let forest = adaptive("4E5B31", "C3D8A0")
-    static let brown = adaptive("6B4A33", "C9A07C")
-    static let dark = adaptive("1F1D1A", "0B0A09")
+    static let lime = Color(hex: "FF904E")
+    static let limeDeep = adaptive("B04412", "FFA673")
+    static let limeSoft = adaptive("FFE3CD", "54331E")
+    static let butter = adaptive("FFF2BE", "453822")
+    static let butterDeep = adaptive("C99534", "EBCB78")
+    static let rose = adaptive("FCDCE0", "482D38")
+    static let roseDeep = adaptive("B35269", "EC9DA9")
+    static let sky = adaptive("DBEEE6", "253934")
+    static let skyDeep = adaptive("367D83", "91D8D4")
+    static let peach = adaptive("FBE4D3", "423229")
+    static let forest = adaptive("873616", "FFD5B0")
+    static let brown = adaptive("824930", "E7AF85")
+    static let dark = adaptive("24211E", "101114")
 }
 
 extension Font {
-    static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold) }
+    static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .bold) }
     static func mono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
-        .system(size: size, weight: weight, design: .monospaced)
+        .system(size: size, weight: weight, design: .rounded).monospacedDigit()
     }
 }
 
 struct PaperBackground: View {
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
-        LinearGradient(
-            colors: [C.paperSoft, C.paper],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .ignoresSafeArea()
+        Image(decorative: scheme == .dark ? "mist_night" : "mist_day")
+            .resizable().ignoresSafeArea().allowsHitTesting(false)
+    }
+}
+
+private struct Lens: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    let radius: CGFloat
+    let color: Color
+    let inset: Bool
+    let interactive: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if opaque {
+            content.background(color, in: shape).background(C.paper, in: shape)
+        } else {
+            content.liquidGlassSurface(in: shape, tint: color == C.card ? nil : color.opacity(inset ? 0.25 : 0.36), interactive: interactive)
+        }
+    }
+}
+
+extension View {
+    func frostPanel(_ radius: CGFloat = 23, color: Color = C.card) -> some View {
+        modifier(Lens(radius: radius, color: color, inset: false, interactive: false))
+    }
+    func lensWell(_ radius: CGFloat = 18, color: Color = C.paperSoft) -> some View {
+        modifier(Lens(radius: radius, color: color, inset: true, interactive: false))
+    }
+    func glassButton(_ color: Color = C.card) -> some View {
+        modifier(Lens(radius: 64, color: color, inset: false, interactive: true))
+    }
+    func actionCapsule(active: Bool = true) -> some View {
+        self.foregroundStyle(active ? C.paper : C.muted)
+            .liquidGlassSurface(in: Capsule(), tint: active ? C.ink.opacity(0.87) : C.lineSoft, interactive: active)
     }
 }
 
 struct BrewCard<Content: View>: View {
     var color: Color = C.card
-    var corner: CGFloat = 26
-    var border: Color? = C.lineSoft
+    var corner: CGFloat = 23
     @ViewBuilder var content: Content
-
     var body: some View {
-        content
-            .background(color)
-            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-            .overlay {
-                if let border {
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .stroke(border, lineWidth: 1)
-                }
-            }
+        content.frostPanel(corner, color: color)
     }
 }
 
@@ -203,7 +223,7 @@ struct AdaptivePage<Content: View>: View {
                     .frame(maxWidth: maxWidth, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.horizontal, 20)
-                    .padding(.bottom, 24)
+                    .padding(.bottom, 104)
             }
             .background(PaperBackground())
             .onAppear { onScrollProxy?(proxy) }
@@ -215,19 +235,7 @@ func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
     UIImpactFeedbackGenerator(style: style).impactOccurred()
 }
 
-// MARK: - Liquid Glass（iOS 26+，旧系统自动回退）
-//
-// 忆杯手记的部署目标是 iOS 17，但底部组件希望用上 iOS 26 的 Liquid Glass：
-// 一种会折射后方内容、随触摸产生液态反馈的系统材质。这里统一封装成一层：
-//   - iOS 26 及更新系统：系统 .glassEffect(...)
-//   - iOS 17–25：回退到原本的 .ultraThinMaterial 毛玻璃质感，功能和布局完全不变。
-//
-// 玻璃只用在「控件层」（悬浮底栏、中央主按钮、底部操作条），不用作大面积内容背景，
-// 避免实时模糊面积过大（iPad 侧栏因此保持 material）。
-
-/// 生成 Liquid Glass 配置；只能在 iOS 26+ 的 `#available` 分支里调用。
-/// 用 Xcode 16 及更早版本（Swift < 6.2，没有 iOS 26 SDK）编译时整段被剔除，
-/// 工程会直接走毛玻璃回退，不会因为缺少 `Glass` 类型而编译失败。
+// MARK: - Liquid Glass 与兼容材质
 #if compiler(>=6.2)
 @available(iOS 26.0, *)
 func liquidGlassStyle(tint: Color? = nil, interactive: Bool = false) -> Glass {
@@ -242,117 +250,30 @@ func liquidGlassStyle(tint: Color? = nil, interactive: Bool = false) -> Glass {
 }
 #endif
 
-/// 把 Liquid Glass 应用到任意形状的底板上；旧系统回退到毛玻璃 + 描边 + 阴影。
+/// 原生玻璃和兼容系统材质共用相同的内容层与裁切范围。
 struct LiquidGlassSurface<S: Shape>: ViewModifier {
     let shape: S
     var tint: Color?
     var interactive: Bool
-    var fallbackMaterial: Material
-    var fallbackBorder: Color?
-    var fallbackShadowColor: Color?
-    var fallbackShadowRadius: CGFloat
-    var fallbackShadowY: CGFloat
-
-    init(
-        shape: S,
-        tint: Color? = nil,
-        interactive: Bool = false,
-        fallbackMaterial: Material = .ultraThinMaterial,
-        fallbackBorder: Color? = nil,
-        fallbackShadowColor: Color? = nil,
-        fallbackShadowRadius: CGFloat = 16,
-        fallbackShadowY: CGFloat = 7
-    ) {
-        self.shape = shape
-        self.tint = tint
-        self.interactive = interactive
-        self.fallbackMaterial = fallbackMaterial
-        self.fallbackBorder = fallbackBorder
-        self.fallbackShadowColor = fallbackShadowColor
-        self.fallbackShadowRadius = fallbackShadowRadius
-        self.fallbackShadowY = fallbackShadowY
-    }
-
-    @ViewBuilder
     func body(content: Content) -> some View {
-        #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             content.glassEffect(liquidGlassStyle(tint: tint, interactive: interactive), in: shape)
         } else {
-            legacySurface(content)
-        }
-        #else
-        legacySurface(content)
-        #endif
-    }
-
-    @ViewBuilder
-    private func legacySurface(_ content: Content) -> some View {
-        let base = content
-            .background { shape.fill(fallbackMaterial) }
-            .clipShape(shape)
-            .overlay {
-                if let fallbackBorder {
-                    shape.stroke(fallbackBorder, lineWidth: 1)
-                }
-            }
-        if let fallbackShadowColor {
-            base.shadow(color: fallbackShadowColor, radius: fallbackShadowRadius, x: 0, y: fallbackShadowY)
-        } else {
-            base
+            content.background(.regularMaterial, in: shape)
+                .background(tint ?? .clear, in: shape)
         }
     }
 }
 
 extension View {
-    /// 给底部导航条、底部操作条套上 Liquid Glass；旧系统回退毛玻璃。
-    func liquidGlassSurface<S: Shape>(
-        in shape: S,
-        tint: Color? = nil,
-        interactive: Bool = false,
-        fallbackMaterial: Material = .ultraThinMaterial,
-        fallbackBorder: Color? = nil,
-        fallbackShadowColor: Color? = nil,
-        fallbackShadowRadius: CGFloat = 16,
-        fallbackShadowY: CGFloat = 7
-    ) -> some View {
-        modifier(
-            LiquidGlassSurface(
-                shape: shape,
-                tint: tint,
-                interactive: interactive,
-                fallbackMaterial: fallbackMaterial,
-                fallbackBorder: fallbackBorder,
-                fallbackShadowColor: fallbackShadowColor,
-                fallbackShadowRadius: fallbackShadowRadius,
-                fallbackShadowY: fallbackShadowY
-            )
-        )
+    func liquidGlassSurface<S: Shape>(in shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
+        modifier(LiquidGlassSurface(shape: shape, tint: tint, interactive: interactive))
     }
 }
 
-/// 详情页 / 编辑页的底部主操作条。
-///
-/// - iOS 26+：悬浮圆角 Liquid Glass 条（左右留边、悬浮在内容之上），与系统玻璃工具条一致；
-/// - iOS 17–25：保持原来的全宽 `.ultraThinMaterial` 贴边条，布局与以前完全一致。
 struct BottomActionBar<Content: View>: View {
     @ViewBuilder var content: Content
-
     var body: some View {
-        if #available(iOS 26.0, *) {
-            content
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 8)
-                .liquidGlassSurface(in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
-        } else {
-            content
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 10)
-                .background(.ultraThinMaterial)
-        }
+        content.padding(.horizontal, 20).padding(.vertical, 9)
     }
 }

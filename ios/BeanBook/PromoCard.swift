@@ -54,6 +54,7 @@ struct PromoCardThemePreset: Identifiable, Hashable {
 
 enum PromoCardThemes {
     static let presets: [PromoCardThemePreset] = [
+        PromoCardThemePreset(name: "陶土", hex: "A24C31"),
         PromoCardThemePreset(name: "青柠", hex: "A3CD39"),
         PromoCardThemePreset(name: "咖啡", hex: "6B4A33"),
         PromoCardThemePreset(name: "墨色", hex: "26231F"),
@@ -261,18 +262,29 @@ func promoCardDesignHeight(for config: PromoCardConfig) -> CGFloat {
     return aspect > 0 ? 640 / aspect : 902
 }
 
-/// 各元素默认字号（设计点）。与卡片原有字号比例一一对应，默认视觉不变。
+/// 各元素默认字号（设计点）。
 func promoDefaultFontSize(for element: PromoCardElement, config: PromoCardConfig) -> CGFloat {
     let h = promoCardDesignHeight(for: config)
+    if config.template == .magazine {
+        switch element {
+        case .englishName: return max(20, h * 0.049)
+        case .chineseName: return max(14, h * 0.033)
+        case .price: return max(16, h * 0.042)
+        case .category, .keywords: return max(11, h * 0.021)
+        case .roastTags: return max(10, h * 0.018)
+        case .ingredients, .flavorReference: return max(11, h * 0.020)
+        case .illustration: return 0
+        }
+    }
     switch element {
-    case .category: return h * 0.0145
-    case .roastTags: return h * 0.012
-    case .price: return h * 0.038
-    case .englishName: return min(h * 0.076, 64)
-    case .chineseName: return h * 0.030
-    case .ingredients: return h * 0.0148
-    case .flavorReference: return h * 0.0138
-    case .keywords: return h * 0.0132
+    case .category: return max(h * 0.019, 10)
+    case .roastTags: return max(h * 0.016, 9)
+    case .price: return h * 0.029
+    case .englishName: return min(h * 0.042, 64)
+    case .chineseName: return h * 0.055
+    case .ingredients: return max(h * 0.019, 11)
+    case .flavorReference: return max(h * 0.019, 11)
+    case .keywords: return max(h * 0.020, 10)
     case .illustration: return 0
     }
 }

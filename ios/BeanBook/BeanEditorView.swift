@@ -73,12 +73,12 @@ struct BeanEditorView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 4)
-                .padding(.bottom, 24)
+                .padding(.bottom, 94)
             }
             .scrollDismissesKeyboard(.interactively)
         }
         .background(PaperBackground())
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .overlay(alignment: .bottom) {
             BottomActionBar {
                 PrimaryActionButton(
                     title: saving ? "正在收进豆仓…" : (bean == nil ? "收进豆仓" : "保存修改"),
@@ -107,13 +107,12 @@ struct BeanEditorView: View {
             RoundIconButton(systemName: "chevron.left", accessibilityLabel: "返回") {
                 dismiss()
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 3) {
-                Overline(text: bean == nil ? "NEW BEAN" : "EDIT BEAN")
+            VStack(alignment: .leading, spacing: 3) {
                 Text(bean == nil ? "收进豆仓" : "编辑豆子")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(C.ink)
             }
+            Spacer()
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
@@ -123,28 +122,23 @@ struct BeanEditorView: View {
     private var photoSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 30, style: .continuous)
-                    .fill(C.peach)
                 if let previewImage {
                     Image(uiImage: previewImage)
                         .resizable()
                         .scaledToFit()
                         .padding(18)
                 } else {
-                    VStack(spacing: 12) {
-                        ZStack {
-                            Circle().fill(C.card.opacity(0.64)).frame(width: 70, height: 70)
-                            Image(systemName: "camera")
-                                .font(.system(size: 26, weight: .regular))
-                                .foregroundStyle(C.inkSoft)
+                    HStack(spacing: 16) {
+                        ZStack(alignment: .bottomTrailing) {
+                            Image(decorative: "beans_2").resizable().scaledToFit().frame(width: 96, height: 83)
+                            Image(systemName: "camera").font(.system(size: 14)).foregroundStyle(C.ink)
+                                .frame(width: 34, height: 34).liquidGlassSurface(in: Circle())
                         }
-                        Text("添加豆袋照片")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(C.ink)
-                        Text("自动抠图 · 推荐干净的浅色背景")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(C.muted)
-                    }
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("添加豆袋照片").font(.display(16)).foregroundStyle(C.ink)
+                            Text("自动抠图，建议使用浅色背景").font(.system(size: 11)).foregroundStyle(C.muted)
+                        }
+                    }.padding(.horizontal, 16)
                 }
 
                 if cutoutSucceeded {
@@ -158,8 +152,7 @@ struct BeanEditorView: View {
                             .foregroundStyle(C.forest)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 5)
-                            .background(C.limeSoft)
-                            .clipShape(Capsule())
+                            .liquidGlassSurface(in: Capsule(), tint: C.limeSoft, interactive: true)
                         }
                         Spacer()
                     }
@@ -180,7 +173,7 @@ struct BeanEditorView: View {
                     }
                 }
             }
-            .frame(height: 244)
+            .frame(maxWidth: .infinity).frame(height: previewImage == nil ? 97 : 190)
 
             HStack(spacing: 8) {
                 Button {
@@ -193,10 +186,8 @@ struct BeanEditorView: View {
                     }
                     .foregroundStyle(C.ink)
                     .padding(.horizontal, 14)
-                    .frame(height: 38)
-                    .background(C.card)
-                    .clipShape(Capsule())
-                    .overlay(Capsule().stroke(C.lineSoft, lineWidth: 1))
+                    .frame(height: 42)
+                    .liquidGlassSurface(in: Capsule(), interactive: true)
                 }
                 .buttonStyle(.plain)
 
@@ -209,18 +200,16 @@ struct BeanEditorView: View {
                             .foregroundStyle(C.inkSoft)
                             .padding(.horizontal, 14)
                             .frame(height: 38)
-                            .background(C.paperSoft)
-                            .clipShape(Capsule())
+                            .liquidGlassSurface(in: Capsule(), interactive: true)
                     }
                     .buttonStyle(.plain)
                 }
-                Spacer()
-            }
+            }.frame(maxWidth: .infinity)
 
             Text(message ?? "照片会在本机离线抠图，不会上传。")
                 .font(.system(size: 11.5))
-                .foregroundStyle(cutoutSucceeded ? C.forest : C.muted)
-        }
+                .foregroundStyle(cutoutSucceeded ? C.forest : C.muted).frame(maxWidth: .infinity)
+        }.padding(14).frostPanel(27, color: C.peach)
     }
 
     private var basicSection: some View {
@@ -261,24 +250,9 @@ struct BeanEditorView: View {
                 Text("烘焙度")
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(C.inkSoft)
-                HStack(spacing: 5) {
-                    ForEach(Roast.allCases) { level in
-                        Button {
-                            roast = level
-                        } label: {
-                            Text(level.label)
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(roast == level ? .white : C.inkSoft)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 34)
-                                .background(roast == level ? Color(hex: level.toneHex) : C.paperSoft)
-                                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                Picker("烘焙度", selection: $roast) {
+                    ForEach(Roast.allCases) { Text($0.label).tag($0) }
+                }.pickerStyle(.segmented)
 
                 Text("风味标签 · 最多 7 个")
                     .font(.system(size: 12.5, weight: .medium))
@@ -357,16 +331,9 @@ struct BeanEditorView: View {
                 Text("保存方式")
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(C.inkSoft)
-                HStack(spacing: 7) {
-                    ForEach(Storage.allCases) { storageValue in
-                        SmallChoiceButton(
-                            title: storageValue.label,
-                            selected: storage == storageValue
-                        ) {
-                            storage = storageValue
-                        }
-                    }
-                }
+                Picker("保存方式", selection: $storage) {
+                    ForEach(Storage.allCases) { Text($0.label).tag($0) }
+                }.pickerStyle(.segmented)
 
                 BrewTextEditor(
                     label: "备注",

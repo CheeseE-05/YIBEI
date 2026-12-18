@@ -9,7 +9,7 @@ struct Overline: View {
     var body: some View {
         Text(text.uppercased())
             .font(.mono(10, weight: .medium))
-            .tracking(1.1)
+            .tracking(0.7)
             .foregroundStyle(color)
             .lineLimit(1)
     }
@@ -29,9 +29,8 @@ struct RoundIconButton: View {
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(foreground)
                 .frame(width: size, height: size)
-                .background(background)
-                .clipShape(Circle())
-                .overlay(Circle().stroke(C.lineSoft, lineWidth: 1))
+                .liquidGlassSurface(in: Circle(), tint: background == C.card ? nil : background.opacity(0.85), interactive: true)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
@@ -52,11 +51,9 @@ struct PrimaryActionButton: View {
                 }
                 Text(title).font(.system(size: 15, weight: .semibold))
             }
-            .foregroundStyle(enabled ? C.onAccent : C.muted)
             .frame(maxWidth: .infinity)
             .frame(height: 51)
-            .background(enabled ? C.lime : C.lineSoft)
-            .clipShape(Capsule())
+            .actionCapsule(active: enabled)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -76,36 +73,10 @@ struct OutlineActionButton: View {
                 .foregroundStyle(enabled ? C.ink : C.muted)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
-                .background(.clear)
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(C.line, lineWidth: 1))
+                .glassButton()
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-    }
-}
-
-struct SelectableChip: View {
-    let title: String
-    let selected: Bool
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(selected ? C.card : C.inkSoft)
-                .padding(.horizontal, 14)
-                .frame(height: 36)
-                .background(selected ? C.ink : C.card)
-                .clipShape(Capsule())
-                .overlay {
-                    if !selected {
-                        Capsule().stroke(C.lineSoft, lineWidth: 1)
-                    }
-                }
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -121,13 +92,7 @@ struct SmallChoiceButton: View {
                 .foregroundStyle(selected ? C.forest : C.inkSoft)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(selected ? C.limeSoft : C.paperSoft)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay {
-                    if selected {
-                        RoundedRectangle(cornerRadius: 12).stroke(C.limeDeep.opacity(0.35), lineWidth: 1)
-                    }
-                }
+                .liquidGlassSurface(in: Capsule(), tint: selected ? C.limeSoft.opacity(0.66) : nil, interactive: true)
         }
         .buttonStyle(.plain)
     }
@@ -149,8 +114,7 @@ struct TagPill: View {
         .foregroundStyle(foreground)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(background)
-        .clipShape(Capsule())
+        .lensWell(22, color: background)
     }
 }
 
@@ -168,8 +132,8 @@ struct StatusPill: View {
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 5)
-        .background(Color(hex: status.bgHex))
-        .clipShape(Capsule())
+        .background(Color(hex: status.bgHex), in: Capsule())
+        .liquidGlassSurface(in: Capsule())
     }
 }
 
@@ -184,7 +148,7 @@ struct SectionHeading: View {
             VStack(alignment: .leading, spacing: 4) {
                 if let overline { Overline(text: overline) }
                 Text(title)
-                    .font(.system(size: 21, weight: .semibold))
+                    .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(C.ink)
             }
             Spacer()
@@ -202,25 +166,29 @@ struct SectionHeading: View {
     }
 }
 
+extension Roast {
+    var paperTone: Color {
+        switch self {
+        case .light: return C.sky
+        case .mediumLight: return C.limeSoft
+        case .medium: return C.butter
+        case .mediumDark: return C.rose
+        case .dark: return C.peach
+        }
+    }
+}
+
 struct BeanArtwork: View {
     @EnvironmentObject private var store: AppStore
     let bean: Bean
     var showStatus: Bool = true
-    var corner: CGFloat = 24
+    var corner: CGFloat = 17
+    var bare = false
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color(hex: bean.status.bgHex)
-                Circle()
-                    .fill(Color.white.opacity(0.32))
-                    .frame(width: geo.size.width * 0.68, height: geo.size.width * 0.68)
-                    .position(x: geo.size.width * 0.52, y: geo.size.height * 0.53)
-                Circle()
-                    .fill(Color.white.opacity(0.20))
-                    .frame(width: geo.size.width * 0.3, height: geo.size.width * 0.3)
-                    .position(x: geo.size.width * 0.24, y: geo.size.height * 0.25)
-
+                if !bare { LinearGradient(colors: [Color(hex: bean.status.bgHex).opacity(0.83), C.card.opacity(0.42), C.peach.opacity(0.56)], startPoint: .topLeading, endPoint: .bottomTrailing) }
                 if let image = store.uiImage(for: bean) {
                     Image(uiImage: image)
                         .resizable()
@@ -228,7 +196,7 @@ struct BeanArtwork: View {
                         .padding(geo.size.width * 0.06)
                 } else {
                     BeanPlaceholder(bean: bean)
-                        .padding(12)
+                        .padding(bare ? 0 : 12)
                 }
 
                 if showStatus {
@@ -252,6 +220,7 @@ struct BeanArtwork: View {
                     .padding(10)
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
     }
@@ -259,28 +228,9 @@ struct BeanArtwork: View {
 
 struct BeanPlaceholder: View {
     let bean: Bean
-
     var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            ZStack {
-                Ellipse()
-                    .fill(Color(hex: bean.roast.toneHex))
-                    .frame(width: w * 0.55, height: h * 0.65)
-                    .rotationEffect(.degrees(-24))
-                    .shadow(color: C.ink.opacity(0.1), radius: 3, x: 3, y: 4)
-                BeanCrease()
-                    .stroke(C.ink.opacity(0.5), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-                    .frame(width: w * 0.36, height: h * 0.48)
-                    .rotationEffect(.degrees(-24))
-                Circle()
-                    .fill(Color.white.opacity(0.62))
-                    .frame(width: 5, height: 5)
-                    .offset(x: -w * 0.15, y: -h * 0.13)
-            }
-            .frame(width: w, height: h)
-        }
+        Image(decorative: "beans_\(Roast.allCases.firstIndex(of: bean.roast) ?? 2)")
+            .resizable().scaledToFit()
     }
 }
 
@@ -323,152 +273,144 @@ struct BeanRating: View {
     }
 }
 
-struct CupCanvasView: View {
-    let layers: [RecipeLayer]
-    let mixed: Bool
-    var normalized: Bool = false
+// Interior radii sampled at equal heights, from the bottom to the fill line.
+private struct GlassProfile {
+    let aspect, top, bottom: CGFloat
+    let radii: [CGFloat]
 
-    var body: some View {
-        Canvas { context, size in
-            drawCup(context: &context, size: size)
+    static func profile(for glass: GlassStyle) -> GlassProfile {
+        switch glass {
+        case .highball: return GlassProfile(aspect: 0.71, top: 0.129, bottom: 0.860, radii: [
+            0.3651, 0.3685, 0.3693, 0.3695, 0.3708, 0.3724, 0.3740, 0.3756, 0.3772, 0.3787, 0.3802, 0.3817, 0.3831, 0.3845, 0.3859, 0.3873, 0.3886, 0.3899, 0.3912, 0.3925, 0.3938, 0.3950, 0.3962, 0.3973, 0.3985, 0.3996, 0.4006, 0.4016, 0.4025, 0.4034, 0.4042, 0.4051, 0.4059
+        ])
+        case .tulip: return GlassProfile(aspect: 0.775, top: 0.132, bottom: 0.870, radii: [
+            0.2741, 0.3135, 0.3389, 0.3565, 0.3719, 0.3853, 0.3958, 0.4042, 0.4113, 0.4177, 0.4231, 0.4271, 0.4297, 0.4309, 0.4307, 0.4294, 0.4271, 0.4239, 0.4200, 0.4155, 0.4104, 0.4047, 0.3978, 0.3901, 0.3817, 0.3731, 0.3644, 0.3559, 0.3479, 0.3408, 0.3347, 0.3301, 0.3270
+        ])
+        case .latte: return GlassProfile(aspect: 1.2, top: 0, bottom: 1, radii: [])
         }
     }
 
-    private func drawCup(context: inout GraphicsContext, size: CGSize) {
-        let w = size.width
-        let h = size.height
-        guard w > 0, h > 0 else { return }
-        let topY = h * 0.075
-        let bottomY = h * 0.94
-        let topHalf = w * 0.345
-        let bottomHalf = w * 0.265
-        let cx = w / 2
-        let stroke = max(1.2, w * 0.010)
+    // Integrate the cross sections so a flared bowl fills faster at its narrow base.
+    func level(_ fraction: CGFloat) -> CGFloat {
+        let areas = radii.map { $0 * $0 }
+        let sections = zip(areas, areas.dropFirst()).map { $0 + $1 }
+        var target = min(max(fraction, 0), 1) * sections.reduce(0, +)
+        for (i, area) in sections.enumerated() {
+            if target <= area { return CGFloat(i) + target / area }
+            target -= area
+        }
+        return CGFloat(sections.count)
+    }
+}
 
-        var outer = Path()
-        outer.move(to: CGPoint(x: cx - topHalf, y: topY))
-        outer.addLine(to: CGPoint(x: cx + topHalf, y: topY))
-        outer.addLine(to: CGPoint(x: cx + bottomHalf, y: bottomY - h * 0.055))
-        outer.addCurve(
-            to: CGPoint(x: cx + bottomHalf - w * 0.095, y: bottomY),
-            control1: CGPoint(x: cx + bottomHalf, y: bottomY - h * 0.012),
-            control2: CGPoint(x: cx + bottomHalf - w * 0.045, y: bottomY)
-        )
-        outer.addLine(to: CGPoint(x: cx - bottomHalf + w * 0.095, y: bottomY))
-        outer.addCurve(
-            to: CGPoint(x: cx - bottomHalf, y: bottomY - h * 0.055),
-            control1: CGPoint(x: cx - bottomHalf + w * 0.045, y: bottomY),
-            control2: CGPoint(x: cx - bottomHalf, y: bottomY - h * 0.012)
-        )
-        outer.closeSubpath()
+struct CupCanvasView: View {
+    let layers: [RecipeLayer]
+    let mixed: Bool
+    var capacity: Int = CUP_CAPACITY
+    var glass: GlassStyle = .tulip
 
-        let inset = max(2.4, w * 0.018)
-        var inner = Path()
-        inner.move(to: CGPoint(x: cx - topHalf + inset, y: topY + inset))
-        inner.addLine(to: CGPoint(x: cx + topHalf - inset, y: topY + inset))
-        inner.addLine(to: CGPoint(x: cx + bottomHalf - inset, y: bottomY - h * 0.058))
-        inner.addCurve(
-            to: CGPoint(x: cx + bottomHalf - w * 0.10, y: bottomY - inset),
-            control1: CGPoint(x: cx + bottomHalf - inset, y: bottomY - h * 0.022),
-            control2: CGPoint(x: cx + bottomHalf - w * 0.055, y: bottomY - inset)
-        )
-        inner.addLine(to: CGPoint(x: cx - bottomHalf + w * 0.10, y: bottomY - inset))
-        inner.addCurve(
-            to: CGPoint(x: cx - bottomHalf + inset, y: bottomY - h * 0.058),
-            control1: CGPoint(x: cx - bottomHalf + w * 0.055, y: bottomY - inset),
-            control2: CGPoint(x: cx - bottomHalf + inset, y: bottomY - h * 0.022)
-        )
-        inner.closeSubpath()
-
-        context.fill(
-            Path(ellipseIn: CGRect(x: cx - w * 0.29, y: bottomY + h * 0.006, width: w * 0.58, height: h * 0.038)),
-            with: .color(C.ink.opacity(0.08))
-        )
-        context.fill(
-            outer,
-            with: .linearGradient(
-                Gradient(colors: [Color.white.opacity(0.55), Color.white.opacity(0.2)]),
-                startPoint: CGPoint(x: cx, y: topY),
-                endPoint: CGPoint(x: cx, y: bottomY)
-            )
-        )
-
-        context.drawLayer { layerContext in
-            layerContext.clip(to: inner)
-            layerContext.fill(
-                Path(CGRect(x: cx - topHalf, y: topY, width: topHalf * 2, height: bottomY - topY)),
-                with: .linearGradient(
-                    Gradient(colors: [Color.white.opacity(0.38), Color.white.opacity(0.1)]),
-                    startPoint: CGPoint(x: cx, y: topY),
-                    endPoint: CGPoint(x: cx, y: bottomY)
-                )
-            )
-            if !layers.isEmpty {
-                let total = max(layers.reduce(0) { $0 + $1.grams }, 1)
-                let denominator = normalized ? Double(total) : Double(CUP_CAPACITY)
-                let fillRatio = CGFloat(min(1.0, Double(total) / denominator))
-                let fillHeight = (bottomY - topY - h * 0.065) * fillRatio
-                let fillBottom = bottomY - h * 0.012
-                var y = fillBottom
-
-                if mixed {
-                    let color = mixedColor()
-                    let rect = CGRect(x: 0, y: fillBottom - fillHeight, width: w, height: fillHeight)
-                    layerContext.fill(
-                        Path(rect),
-                        with: .linearGradient(
-                            Gradient(colors: [color.opacity(0.9), color.opacity(0.75)]),
-                            startPoint: CGPoint(x: 0, y: rect.minY),
-                            endPoint: CGPoint(x: 0, y: rect.maxY)
-                        )
-                    )
+    var body: some View {
+        let profile = GlassProfile.profile(for: glass)
+        GeometryReader { geo in
+            let height = min(geo.size.height, geo.size.width / profile.aspect)
+            Canvas { context, size in
+                if glass == .latte {
+                    drawLatte(in: &context, size: size)
                 } else {
-                    for layer in layers {
-                        let share = Double(layer.grams) / Double(total)
-                        let layerHeight = fillHeight * CGFloat(share)
-                        let rect = CGRect(x: 0, y: y - layerHeight, width: w, height: layerHeight)
-                        let color = Color(hex: layer.colorHex)
-                        layerContext.fill(Path(rect), with: .color(color.opacity(layer.alpha)))
-                        var line = Path()
-                        line.move(to: CGPoint(x: 0, y: y - layerHeight))
-                        line.addLine(to: CGPoint(x: w, y: y - layerHeight))
-                        layerContext.stroke(line, with: .color(Color.white.opacity(0.22)), lineWidth: 1)
-                        drawTexture(layerContext: &layerContext, layer: layer, rect: rect, w: w)
-                        y -= layerHeight
-                    }
+                    drawDrink(in: &context, size: size, profile: profile)
+                    context.draw(Image(decorative: "crystal_" + glass.rawValue), in: CGRect(origin: .zero, size: size))
                 }
             }
+            .frame(width: height * profile.aspect, height: height)
+            .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
+    }
 
-        context.fill(
-            Path(ellipseIn: CGRect(x: cx - topHalf, y: topY - h * 0.010, width: topHalf * 2, height: h * 0.048)),
-            with: .color(Color.white.opacity(0.82))
-        )
-        let rim = Path(ellipseIn: CGRect(x: cx - topHalf, y: topY - h * 0.010, width: topHalf * 2, height: h * 0.048))
-        context.stroke(rim, with: .color(C.ink.opacity(0.32)), lineWidth: stroke)
-        context.stroke(outer, with: .color(Color.white.opacity(0.75)), lineWidth: stroke * 2.1)
-        context.stroke(outer, with: .color(C.ink.opacity(0.56)), lineWidth: stroke)
-        context.stroke(inner, with: .color(C.ink.opacity(0.10)), lineWidth: stroke * 0.7)
+    private func drawLatte(in context: inout GraphicsContext, size: CGSize) {
+        context.draw(Image(decorative: "crystal_latte"), in: CGRect(origin: .zero, size: size))
+        guard let last = layers.last else { return }
+        let ratio = min(1, CGFloat(layers.reduce(0) { $0 + $1.grams }) / CGFloat(max(1, capacity)))
+        guard ratio > 0 else { return }
+        let w = size.width, h = size.height
+        let opening = CGRect(x: 0.135*w, y: 0.092*h, width: 0.656*w, height: 0.436*h)
+        let scale = 0.62 + 0.38 * sqrt(ratio)
+        let liquid = opening.insetBy(dx: opening.width * (1-scale)/2, dy: opening.height * (1-scale)/2)
+            .offsetBy(dx: 0, dy: 0.23*h*(1-ratio))
+        let ids = Set(layers.map(\.ingredientId))
+        let latte = !ids.isDisjoint(with: ["espresso", "coldbrew"]) && !ids.isDisjoint(with: ["milk", "oat", "soy", "foam"])
+        context.clip(to: Path(ellipseIn: opening))
+        let surface = Path(ellipseIn: liquid)
+        context.clip(to: surface)
+        if latte {
+            context.draw(Image(decorative: "rosetta"), in: liquid)
+        } else {
+            let color = mixed ? mixedColor() : Color(hex: last.colorHex)
+            context.fill(surface, with: .color(color.opacity(last.alpha)))
+            context.fill(surface, with: .linearGradient(Gradient(colors: [.black.opacity(0.22), .white.opacity(0.12)]),
+                startPoint: CGPoint(x: liquid.midX, y: liquid.minY), endPoint: CGPoint(x: liquid.midX, y: liquid.maxY)))
+            context.stroke(surface, with: .color(.white.opacity(0.35)), lineWidth: 0.012*w)
+        }
+    }
 
-        var highlight = Path()
-        highlight.move(to: CGPoint(x: cx - topHalf + w * 0.065, y: topY + h * 0.065))
-        highlight.addCurve(
-            to: CGPoint(x: cx - bottomHalf + w * 0.11, y: bottomY - h * 0.10),
-            control1: CGPoint(x: cx - topHalf + w * 0.025, y: topY + h * 0.26),
-            control2: CGPoint(x: cx - bottomHalf + w * 0.06, y: bottomY - h * 0.28)
-        )
-        context.stroke(
-            highlight,
-            with: .color(Color.white.opacity(0.48)),
-            style: StrokeStyle(lineWidth: max(1.4, w * 0.012), lineCap: .round)
-        )
-
-        if layers.isEmpty {
-            context.stroke(
-                inner,
-                with: .color(C.muted.opacity(0.4)),
-                style: StrokeStyle(lineWidth: stroke * 0.8, dash: [5, 5])
-            )
+    private func drawDrink(in context: inout GraphicsContext, size: CGSize, profile: GlassProfile) {
+        guard !layers.isEmpty, size.width > 0, size.height > 0 else { return }
+        let w = size.width, h = size.height, cx = w / 2
+        let last = profile.radii.count - 1
+        func section(_ step: CGFloat) -> (radius: CGFloat, y: CGFloat, depth: CGFloat) {
+            let index = min(Int(step), last - 1)
+            let r = profile.radii[index] + (profile.radii[index + 1] - profile.radii[index]) * (step - CGFloat(index))
+            let y = h * (profile.bottom - (profile.bottom - profile.top) * step / CGFloat(last))
+            return (r * w, y, r * w * 0.14)
+        }
+        var grams = 0
+        var lower: CGFloat = 0
+        for (i, ingredient) in layers.enumerated() {
+            grams += ingredient.grams
+            if mixed && i != layers.count - 1 { continue }
+            let upper = profile.level(CGFloat(grams) / CGFloat(max(capacity, 1)))
+            if upper <= lower { continue }
+            let a = section(lower), b = section(upper)
+            // Each boundary is the front half of an ellipse. Only the topmost surface is visible.
+            var body = Path()
+            body.move(to: CGPoint(x: cx - a.radius, y: a.y))
+            body.addCurve(to: CGPoint(x: cx + a.radius, y: a.y),
+                control1: CGPoint(x: cx - a.radius, y: a.y + a.depth * 4 / 3),
+                control2: CGPoint(x: cx + a.radius, y: a.y + a.depth * 4 / 3))
+            let steps = Int(ceil(upper - lower))
+            for j in 1...steps {
+                let p = section(lower + (upper - lower) * CGFloat(j) / CGFloat(steps))
+                body.addLine(to: CGPoint(x: cx + p.radius, y: p.y))
+            }
+            body.addCurve(to: CGPoint(x: cx - b.radius, y: b.y),
+                control1: CGPoint(x: cx + b.radius, y: b.y + b.depth * 4 / 3),
+                control2: CGPoint(x: cx - b.radius, y: b.y + b.depth * 4 / 3))
+            for j in 1...steps {
+                let p = section(max(0, upper - (upper - lower) * CGFloat(j) / CGFloat(steps)))
+                body.addLine(to: CGPoint(x: cx - p.radius, y: p.y))
+            }
+            body.closeSubpath()
+            let color = mixed ? mixedColor() : Color(hex: ingredient.colorHex)
+            let alpha = mixed ? 0.95 : ingredient.alpha
+            context.fill(body, with: .color(color.opacity(alpha)))
+            context.drawLayer { layer in
+                layer.clip(to: body)
+                layer.fill(body, with: .linearGradient(Gradient(colors: [
+                    .black.opacity(0.18 * alpha), .white.opacity(0.10 * alpha),
+                    .clear, .black.opacity(0.16 * alpha), .white.opacity(0.1 * alpha)
+                ]), startPoint: CGPoint(x: 0, y: a.y), endPoint: CGPoint(x: w, y: a.y)))
+                if !mixed {
+                    let rect = CGRect(x: 0, y: b.y + b.depth, width: w, height: a.y - b.y)
+                    drawTexture(layerContext: &layer, layer: ingredient, rect: rect, w: w)
+                }
+            }
+            if i == layers.count - 1 {
+                let face = Path(ellipseIn: CGRect(x: cx - b.radius, y: b.y - b.depth, width: 2 * b.radius, height: 2 * b.depth))
+                context.fill(face, with: .color(color.opacity(alpha)))
+                context.fill(face, with: .linearGradient(Gradient(colors: [.white.opacity(0.28), .white.opacity(0.04)]),
+                    startPoint: CGPoint(x: cx - b.radius, y: b.y), endPoint: CGPoint(x: cx + b.radius, y: b.y)))
+                context.stroke(face, with: .color(.white.opacity(0.4)), lineWidth: w * 0.004)
+            }
+            lower = upper
         }
     }
 
@@ -526,9 +468,11 @@ struct CupCanvasView: View {
 struct MiniCupView: View {
     let layers: [RecipeLayer]
     var mixed: Bool = false
+    let capacity: Int
+    let glass: GlassStyle
 
     var body: some View {
-        CupCanvasView(layers: layers, mixed: mixed, normalized: true)
+        CupCanvasView(layers: layers, mixed: mixed, capacity: capacity, glass: glass)
     }
 }
 
@@ -541,11 +485,7 @@ struct EmptyState: View {
     var body: some View {
         VStack(spacing: 12) {
             ZStack {
-                Circle().fill(C.paperSoft).frame(width: 74, height: 74)
-                Image(systemName: "leaf.fill")
-                    .font(.system(size: 27, weight: .regular))
-                    .foregroundStyle(C.muted)
-                    .rotationEffect(.degrees(-24))
+                Image(decorative: "beans_1").resizable().scaledToFit().frame(width: 106, height: 68)
             }
             Text(title)
                 .font(.system(size: 17, weight: .semibold))
@@ -561,11 +501,9 @@ struct EmptyState: View {
                 Button(action: action) {
                     Text(actionTitle)
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(C.ink)
                         .padding(.horizontal, 22)
                         .frame(height: 44)
-                        .background(C.lime)
-                        .clipShape(Capsule())
+                        .actionCapsule()
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 4)
@@ -589,15 +527,13 @@ struct FieldShell<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label.uppercased())
-                .font(.mono(9, weight: .regular))
-                .tracking(0.7)
+                .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(C.muted)
             content
         }
         .padding(.horizontal, 15)
         .padding(.vertical, 11)
-        .background(C.paperSoft)
-        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .lensWell()
     }
 }
 

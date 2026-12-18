@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var scheme
     let onOpenBean: (String) -> Void
     let onOpenRecipe: (String) -> Void
     let onSeeBeans: () -> Void
@@ -17,322 +18,129 @@ struct HomeView: View {
         return Double(store.data.recipes.map(\.rating).reduce(0, +)) / Double(store.data.recipes.count)
     }
 
+    private var days: [Date] {
+        let now = Date(), cal = Calendar.current
+        let monday = (cal.component(.weekday, from: now) + 5) % 7
+        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0 - monday, to: now) }
+    }
+
+    private var counts: [Date: Int] {
+        store.data.recipes.reduce(into: [:]) { result, recipe in
+            let date = Date(timeIntervalSince1970: Double(recipe.createdAt) / 1000)
+            result[Calendar.current.startOfDay(for: date), default: 0] += 1
+        }
+    }
+
     var body: some View {
-        AdaptivePage {
-            VStack(alignment: .leading, spacing: 22) {
-                header
-                greeting
-                quickPour
-                statStrip
-                recentBeans
-                recentRecipes
-                footer
-            }
-            .padding(.top, 12)
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 11) {
-            ZStack {
-                Circle().fill(C.contrast).frame(width: 42, height: 42)
-                Image(systemName: "cup.and.saucer.fill")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(C.lime)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("忆杯手记")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(C.ink)
-                Text("YIBEI · VOL. 01")
-                    .font(.mono(8))
-                    .tracking(1)
-                    .foregroundStyle(C.muted)
-            }
-            Spacer()
-            HStack(spacing: 5) {
-                Image(systemName: "leaf.fill")
-                    .font(.system(size: 10))
-                Text("\(store.data.beans.count) 支")
-                    .font(.system(size: 12, weight: .medium))
-            }
-            .foregroundStyle(C.forest)
-            .padding(.horizontal, 11)
-            .frame(height: 30)
-            .background(C.limeSoft)
-            .clipShape(Capsule())
-
-            RoundIconButton(systemName: "chart.bar.xaxis", accessibilityLabel: "查看统计", size: 40, action: onStats)
-        }
-    }
-
-    private var greeting: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(greetingText)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(C.muted)
-            Text("今天，喝点什么？")
-                .font(.display(34))
-                .foregroundStyle(C.ink)
-                .lineSpacing(0)
-            HStack(spacing: 7) {
-                Circle().fill(C.lime).frame(width: 5, height: 5)
-                Text("把最近喜欢的味道，再调一遍。")
-                    .font(.system(size: 13))
-                    .foregroundStyle(C.muted)
-            }
-        }
-    }
-
-    private var quickPour: some View {
-        Button(action: onMake) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Overline(text: "QUICK POUR", color: C.lime)
-                    Spacer(minLength: 10)
-                    Text("调一杯")
-                        .font(.system(size: 28, weight: .semibold))
-                        .foregroundStyle(.white)
-                    Text(latest == nil ? "从空杯开始，倒进今天的味道" : "把最近这一杯，再做一次")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.62))
-                        .lineLimit(2)
-                    Spacer(minLength: 8)
-                    HStack(spacing: 5) {
-                        Text("开始调配").font(.system(size: 13, weight: .semibold))
-                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+        AdaptivePage(maxWidth: 660) {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("今天").font(.display(32))
+                        Text(Date(), format: .dateTime.month(.wide).day().weekday(.wide).locale(Locale(identifier: "zh_CN")))
+                            .font(.system(size: 13)).foregroundStyle(C.muted)
                     }
-                    .foregroundStyle(C.onAccent)
-                    .padding(.horizontal, 14)
-                    .frame(height: 32)
-                    .background(C.lime)
-                    .clipShape(Capsule())
+                    Spacer()
+                    RoundIconButton(systemName: "plus", accessibilityLabel: "添加豆子", action: onAddBean)
+                    RoundIconButton(systemName: "chart.bar.fill", accessibilityLabel: "查看统计", action: onStats)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                ZStack {
-                    MiniCupView(layers: latest?.layers ?? [], mixed: latest?.stirred ?? false)
-                        .frame(width: 120, height: 160)
-                    if latest == nil {
-                        Text("空杯").font(.mono(10)).foregroundStyle(.white.opacity(0.4))
-                    }
+                week
+                Button(action: onMake) {
+                    ZStack(alignment: .bottom) {
+                        Image(decorative: "crema").resizable().scaledToFit().frame(height: 274).padding(.bottom, 7)
+                        HStack(spacing: 10) {
+                            Text("调一杯").font(.system(size: 16, weight: .semibold))
+                            Image(systemName: "arrow.up.right").font(.system(size: 14, weight: .bold))
+                        }.padding(.horizontal, 25).frame(height: 49).actionCapsule()
+                    }.frame(maxWidth: .infinity).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                HStack(spacing: 12) {
+                    widget("豆仓", formatGrams(store.data.totalRemaining), "共 \(store.data.beans.count) 支", onSeeBeans, true)
+                    widget("配方", "\(store.data.recipes.count) 杯", average == 0 ? "暂无评分" : String(format:"均分 %.1f", average), onSeeMenu, false)
                 }
-                .frame(width: 134, height: 165)
-            }
-            .padding(.leading, 22)
-            .padding(.trailing, 16)
-            .padding(.vertical, 18)
-            .frame(minHeight: 186)
-            .background(C.contrast)
-            .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 30, style: .continuous)
-                    .stroke(C.lime.opacity(0.18), lineWidth: 1)
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var statStrip: some View {
-        HStack(spacing: 0) {
-            HomeStat(value: "\(store.data.beans.count)", label: "支豆子")
-            StatDivider()
-            HomeStat(value: formatGrams(store.data.totalRemaining), label: "豆仓余量")
-            StatDivider()
-            HomeStat(value: "\(store.data.recipes.count)", label: "杯记录")
-            StatDivider()
-            HomeStat(value: average == 0 ? "—" : String(format: "%.1f", average), label: "平均评分")
-        }
-        .padding(.vertical, 15)
-        .background(C.card.opacity(0.9))
-        .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 25).stroke(C.lineSoft, lineWidth: 1)
-        }
-    }
-
-    private var recentBeans: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            SectionHeading(
-                title: "最近在用",
-                overline: "BEAN SHELF",
-                actionTitle: store.data.beans.isEmpty ? nil : "全部豆子",
-                action: onSeeBeans
-            )
-            if store.recentBeans.isEmpty {
-                EmptyState(
-                    title: "豆仓还是空的",
-                    message: "先收一支正在喝的豆子，之后的每一杯都能找到来处。",
-                    actionTitle: "添加豆子",
-                    action: onAddBean
-                )
-                .background(C.card)
-                .clipShape(RoundedRectangle(cornerRadius: 26))
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(Array(store.recentBeans.prefix(5))) { bean in
-                            HomeBeanCard(bean: bean, action: { onOpenBean(bean.id) })
-                        }
-                        Button(action: onAddBean) {
-                            VStack(spacing: 11) {
-                                ZStack {
-                                    Circle().fill(C.card).frame(width: 48, height: 48)
-                                    Image(systemName: "plus")
-                                        .font(.system(size: 18, weight: .medium))
-                                        .foregroundStyle(C.ink)
-                                }
-                                Text("再收一支")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(C.inkSoft)
+                heading("最近调过", action: onSeeMenu)
+                if store.recentRecipes.isEmpty {
+                    EmptyState(title: "还没有配方", message: "按住原料，调出第一杯咖啡。", actionTitle: "去调一杯", action: onMake)
+                }
+                ForEach(Array(store.recentRecipes.prefix(3))) { recipe in
+                    Button { onOpenRecipe(recipe.id) } label: {
+                        HStack(spacing: 14) {
+                            MiniCupView(layers: recipe.layers, mixed: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass).frame(width: 50, height: 60)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(recipe.name).font(.display(16))
+                                Text("\(recipe.beanName)  ·  \(recipe.totalGrams)g  ·  \(recipe.layers.count) 层").font(.system(size: 12)).foregroundStyle(C.muted)
+                                if !recipe.notes.isEmpty { Text(recipe.notes).font(.system(size: 11)).foregroundStyle(C.muted) }
+                            }.lineLimit(1)
+                            Spacer(minLength: 1)
+                            VStack(alignment: .trailing, spacing: 7) {
+                                Text(recipe.dateTitle).font(.mono(11)).foregroundStyle(C.muted)
+                                BeanRating(rating: recipe.rating, size: 11)
                             }
-                            .frame(width: 108, height: 248)
-                            .background(C.paperSoft)
-                            .clipShape(RoundedRectangle(cornerRadius: 27))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 27).stroke(C.line, lineWidth: 1)
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+                heading("最近在用", action: onSeeBeans)
+                ForEach(Array(store.recentBeans.prefix(5))) { bean in
+                    Button { onOpenBean(bean.id) } label: {
+                        HStack(spacing: 13) {
+                            BeanArtwork(bean: bean, showStatus: false, bare: true).frame(width: 50, height: 62)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(bean.name).font(.display(16))
+                                Text("\(bean.roaster.isEmpty ? bean.process : bean.roaster) · \(bean.roast.short) · 第\(bean.ageDays)天").font(.system(size: 12)).foregroundStyle(C.muted)
+                            }.lineLimit(1)
+                            Spacer(minLength: 1)
+                            VStack(alignment: .trailing) {
+                                StatusPill(status: bean.status)
+                                Text("\(formatGrams(bean.remainingGrams)) / \(formatGrams(bean.totalGrams))").font(.mono(11))
                             }
-                        }
-                        .buttonStyle(.plain)
-                    }
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain)
                 }
-            }
+                OutlineActionButton(title: "＋  添加豆子", action: onAddBean)
+            }.padding(.top, 12).foregroundStyle(C.ink)
         }
     }
 
-    private var recentRecipes: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            SectionHeading(
-                title: "最近调过",
-                overline: "RECENT CUPS",
-                actionTitle: store.data.recipes.isEmpty ? nil : "翻菜单",
-                action: onSeeMenu
-            )
-            if store.recentRecipes.isEmpty {
-                EmptyState(
-                    title: "还没有第一杯",
-                    message: "选一支豆子，把今天的味道一层层倒进杯子里。",
-                    actionTitle: "去调一杯",
-                    action: onMake
-                )
-                .background(C.card)
-                .clipShape(RoundedRectangle(cornerRadius: 26))
-            } else {
-                VStack(spacing: 10) {
-                    ForEach(Array(store.recentRecipes.prefix(3))) { recipe in
-                        HomeRecipeRow(recipe: recipe) {
-                            onOpenRecipe(recipe.id)
-                        }
-                    }
+    private var week: some View {
+        let totals = counts
+        return Button(action: onStats) {
+            HStack(spacing: 0) {
+                ForEach(Array(days.enumerated()), id: \.offset) { i, date in
+                    let today = Calendar.current.isDateInToday(date)
+                    let count = totals[Calendar.current.startOfDay(for: date), default: 0]
+                    VStack(spacing: 5) {
+                        Text(["一","二","三","四","五","六","日"][i]).font(.system(size: 11)).opacity(0.74)
+                        Text("\(Calendar.current.component(.day, from: date))").font(.mono(17, weight: .semibold))
+                        Circle().fill(count > 0 ? (today ? Color.white : C.lime) : .clear).frame(width: 5,height: 5)
+                    }.foregroundStyle(today ? .white : C.ink).frame(width: 40, height: 64)
+                        .background(today ? Color(hex: "EF692B") : .clear, in: Capsule())
+                        .frame(maxWidth: .infinity).accessibilityElement(children: .combine).accessibilityValue("\(count) 杯")
                 }
-            }
-        }
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 
-    private var footer: some View {
-        VStack(spacing: 6) {
-            Rectangle().fill(C.mutedLight).frame(width: 48, height: 1)
-            Text("每一杯，都是今天的注脚。")
-                .font(.system(size: 12))
-                .foregroundStyle(C.muted)
-            Text("BREWED SLOWLY · \(monthTitle())")
-                .font(.mono(8))
-                .foregroundStyle(C.mutedLight)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 10)
-    }
-
-    private var greetingText: String {
-        let hour = Calendar.current.component(.hour, from: Date())
-        switch hour {
-        case 5...10: return "早上好"
-        case 11...13: return "中午好"
-        case 14...17: return "下午好"
-        case 18...22: return "晚上好"
-        default: return "夜深了"
-        }
-    }
-
-    private func monthTitle() -> String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy · MM"
-        return f.string(from: Date())
-    }
-}
-
-private struct HomeStat: View {
-    let value: String
-    let label: String
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.mono(17, weight: .medium))
-                .foregroundStyle(C.ink)
-                .lineLimit(1)
-            Text(label)
-                .font(.system(size: 9.5))
-                .foregroundStyle(C.muted)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
-private struct StatDivider: View {
-    var body: some View {
-        Rectangle().fill(C.lineSoft).frame(width: 1, height: 28)
-    }
-}
-
-private struct HomeBeanCard: View {
-    let bean: Bean
-    let action: () -> Void
-
-    var body: some View {
+    private func heading(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 0) {
-                BeanArtwork(bean: bean)
-                    .frame(height: 132)
-                    .padding(8)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(bean.name)
-                        .font(.system(size: 14.5, weight: .medium))
-                        .foregroundStyle(C.ink)
-                        .lineLimit(1)
-                    Text("\(bean.roaster.isEmpty ? bean.process : bean.roaster) · \(bean.roast.short)")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(C.muted)
-                        .lineLimit(1)
-                    Spacer(minLength: 8)
-                    HStack(spacing: 5) {
-                        Text(formatGrams(bean.remainingGrams))
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(C.forest)
-                        Text("/ \(formatGrams(bean.totalGrams))")
-                            .font(.mono(9))
-                            .foregroundStyle(C.muted)
-                        Spacer()
-                        Text("第\(bean.ageDays)天")
-                            .font(.mono(9))
-                            .foregroundStyle(C.muted)
-                    }
-                    ProgressBar(value: bean.remainingRatio, tint: Color(hex: bean.status.inkHex).opacity(0.72))
-                        .padding(.top, 3)
+            HStack { Text(title).font(.display(20)); Spacer(); Text("查看全部  ›").font(.system(size: 13)).foregroundStyle(C.muted) }
+        }.buttonStyle(.plain).padding(.top, 6)
+    }
+
+    private func widget(_ title: String, _ value: String, _ note: String, _ action: @escaping () -> Void, _ beans: Bool) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack { Text(title).font(.system(size: 14, weight: .semibold)); Spacer(); Image(systemName: "arrow.up.right").font(.system(size: 12)) }
+                Spacer()
+                Text(value).font(.mono(23, weight: .bold)).lineLimit(1).minimumScaleFactor(0.65).padding(.trailing, 44)
+                Text(note).font(.system(size: 12)).foregroundStyle(C.inkSoft)
+            }.frame(height: 97).padding(15).frame(maxWidth: .infinity)
+            .overlay(alignment: .bottomTrailing) {
+                if beans { Image(decorative: "beans_2").resizable().scaledToFit().frame(width: 60, height: 78).padding(6) }
+                else if let latest {
+                    MiniCupView(layers: latest.layers, mixed: latest.stirred, capacity: latest.resolvedCapacity, glass: latest.glass).frame(width: 52, height: 70).rotationEffect(.degrees(9)).padding(9)
                 }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 14)
-                .padding(.top, 3)
-            }
-            .frame(width: 210, height: 248, alignment: .top)
-            .background(C.card)
-            .clipShape(RoundedRectangle(cornerRadius: 27))
-            .overlay {
-                RoundedRectangle(cornerRadius: 27).stroke(C.lineSoft, lineWidth: 1)
-            }
-        }
-        .buttonStyle(.plain)
+            }.frostPanel(25, color: beans ? C.peach : C.sky)
+        }.buttonStyle(.plain)
     }
 }
 
@@ -354,57 +162,3 @@ struct ProgressBar: View {
     }
 }
 
-private struct HomeRecipeRow: View {
-    let recipe: Recipe
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 13) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 19, style: .continuous).fill(C.paperSoft)
-                    MiniCupView(layers: recipe.layers, mixed: recipe.stirred)
-                        .padding(9)
-                }
-                .frame(width: 76, height: 90)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack {
-                        Overline(text: recipe.dateTitle)
-                        Spacer()
-                        BeanRating(rating: recipe.rating, size: 13)
-                    }
-                    Text(recipe.name)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(C.ink)
-                        .lineLimit(1)
-                    HStack(spacing: 6) {
-                        Text(recipe.beanName.isEmpty ? "未记豆子" : recipe.beanName)
-                            .lineLimit(1)
-                        MetaDot()
-                        Text("\(recipe.totalGrams)g · \(recipe.layers.count) 层")
-                    }
-                    .font(.system(size: 11))
-                    .foregroundStyle(C.muted)
-                    if !recipe.notes.isEmpty {
-                        Text(recipe.notes)
-                            .font(.system(size: 10.8))
-                            .foregroundStyle(C.inkSoft.opacity(0.7))
-                            .lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 2)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(C.mutedLight)
-            }
-            .padding(12)
-            .background(C.card)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 24).stroke(C.lineSoft, lineWidth: 1)
-            }
-        }
-        .buttonStyle(.plain)
-    }
-}

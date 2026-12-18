@@ -21,8 +21,9 @@ struct BeanDetailView: View {
             topBar
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
-                    BeanArtwork(bean: bean)
-                        .frame(height: 300)
+                    BeanArtwork(bean: bean, showStatus: false, bare: true)
+                        .frame(maxWidth: .infinity).frame(height: 210)
+                        .rotationEffect(.degrees(-6)).shadow(color: .black.opacity(0.12), radius: 12, y: 10)
                     titleBlock
                     flavorTags
                     bestWindow
@@ -33,11 +34,11 @@ struct BeanDetailView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 4)
-                .padding(.bottom, 24)
+                .padding(.bottom, 94)
             }
         }
         .background(PaperBackground())
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .overlay(alignment: .bottom) {
             BottomActionBar {
                 HStack(spacing: 10) {
                     OutlineActionButton(title: "编辑", action: onEdit)
@@ -52,7 +53,7 @@ struct BeanDetailView: View {
             }
             Button("再想想", role: .cancel) {}
         } message: {
-            Text("豆子会从豆仓移除；已经调过的配方还会留在菜单里。")
+            Text("豆子会从豆仓移除；已有配方仍会保留。")
         }
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -62,6 +63,7 @@ struct BeanDetailView: View {
             RoundIconButton(systemName: "chevron.left", accessibilityLabel: "返回") {
                 dismiss()
             }
+            Text("豆子详情").font(.display(17)).foregroundStyle(C.ink)
             Spacer()
             RoundIconButton(systemName: "pencil", accessibilityLabel: "编辑豆子", action: onEdit)
         }
@@ -73,13 +75,9 @@ struct BeanDetailView: View {
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(bean.name)
-                .font(.display(34))
+                .font(.display(29)).tracking(-0.7).minimumScaleFactor(0.75).fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(C.ink)
-            HStack(spacing: 7) {
-                Text("\(originFlag(bean.origin)) \(bean.displayOrigin)")
-                MetaDot()
-                Text(bean.roaster.isEmpty ? "未记录烘焙商" : bean.roaster)
-            }
+            Text("\(originFlag(bean.origin)) \(bean.displayOrigin)   /   \(bean.roaster.isEmpty ? "未记录烘焙商" : bean.roaster)   /   第 \(bean.ageDays) 天")
             .font(.system(size: 13))
             .foregroundStyle(C.muted)
         }
@@ -96,46 +94,30 @@ struct BeanDetailView: View {
                     }
                 }
             }
-        }
+        }.scrollClipDisabled()
     }
 
     private var bestWindow: some View {
-        BrewCard {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Overline(text: "BEST WINDOW")
-                        Text(bean.status.label)
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(Color(hex: bean.status.inkHex))
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(formatGrams(bean.remainingGrams))
-                            .font(.mono(30, weight: .medium))
-                            .foregroundStyle(C.ink)
-                        Text("余量 / \(formatGrams(bean.totalGrams))")
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(C.muted)
-                    }
-                }
-                ProgressBar(value: bean.remainingRatio, tint: Color(hex: bean.status.inkHex).opacity(0.75), height: 6)
-                HStack {
-                    Text(bean.peakHint)
-                    Spacer()
-                    Text(bean.storage.label)
-                }
-                .font(.system(size: 11))
-                .foregroundStyle(C.muted)
-            }
-            .padding(18)
-        }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .lastTextBaseline) {
+                Text(formatGrams(bean.remainingGrams)).font(.mono(27, weight: .semibold)).foregroundStyle(C.ink)
+                Text("/ \(formatGrams(bean.totalGrams))").font(.mono(13)).foregroundStyle(C.inkSoft)
+                Spacer(minLength: 4)
+                StatusPill(status: bean.status)
+            }.lineLimit(1).minimumScaleFactor(0.72)
+            StockGauge(ratio: bean.remainingRatio)
+            HStack {
+                Text(bean.peakHint)
+                Spacer()
+                Text(bean.storage.label)
+            }.font(.system(size: 12)).foregroundStyle(C.inkSoft)
+        }.padding(18).frostPanel(26, color: bean.roast.paperTone)
     }
 
     private var details: some View {
         BrewCard {
             VStack(alignment: .leading, spacing: 14) {
-                Overline(text: "BEAN DETAILS")
+                Text("豆子档案").font(.display(18)).foregroundStyle(C.ink)
                 LazyVGrid(
                     columns: [GridItem(.flexible()), GridItem(.flexible())],
                     alignment: .leading,
@@ -157,13 +139,13 @@ struct BeanDetailView: View {
         HStack(alignment: .top, spacing: 12) {
             Capsule().fill(C.lime).frame(width: 3, height: 54)
             VStack(alignment: .leading, spacing: 5) {
-                Overline(text: "TASTING NOTE")
+                Overline(text: "品鉴笔记")
                 Text(bean.note)
                     .font(.system(size: 14))
                     .foregroundStyle(C.inkSoft)
                     .lineSpacing(3)
             }
-        }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(16).frostPanel(23, color: C.limeSoft)
     }
 
     private var recentRecipes: some View {
@@ -176,8 +158,7 @@ struct BeanDetailView: View {
                     actionTitle: "用这支豆调一杯",
                     action: onMake
                 )
-                .background(C.card)
-                .clipShape(RoundedRectangle(cornerRadius: 26))
+                .frostPanel(26)
             } else {
                 ForEach(related) { recipe in
                     Button {
@@ -186,7 +167,7 @@ struct BeanDetailView: View {
                         HStack(spacing: 12) {
                             ZStack {
                                 RoundedRectangle(cornerRadius: 16).fill(C.paperSoft)
-                                MiniCupView(layers: recipe.layers, mixed: recipe.stirred)
+                                MiniCupView(layers: recipe.layers, mixed: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass)
                                     .padding(7)
                             }
                             .frame(width: 58, height: 70)
@@ -203,11 +184,7 @@ struct BeanDetailView: View {
                             BeanRating(rating: recipe.rating, size: 13)
                         }
                         .padding(12)
-                        .background(C.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 22))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 22).stroke(C.lineSoft, lineWidth: 1)
-                        }
+                        .frostPanel(23)
                     }
                     .buttonStyle(.plain)
                 }
@@ -236,7 +213,7 @@ private struct DetailCell: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
-                .font(.mono(9))
+                .font(.mono(11))
                 .foregroundStyle(C.muted)
             Text(value)
                 .font(.system(size: 14, weight: .medium))

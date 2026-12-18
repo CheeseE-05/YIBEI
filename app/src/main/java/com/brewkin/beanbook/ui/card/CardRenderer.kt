@@ -1,19 +1,19 @@
 package com.brewkin.beanbook.ui.card
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import com.brewkin.beanbook.R
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RadialGradient
+import android.content.res.Resources
+import com.brewkin.beanbook.ui.components.drawGlass
 import android.graphics.RectF
-import android.graphics.Shader
 import com.brewkin.beanbook.data.Bean
+import com.brewkin.beanbook.data.GlassStyle
 import com.brewkin.beanbook.data.Recipe
 import com.brewkin.beanbook.data.RecipeCardConfig
 import kotlin.math.min
-import kotlin.random.Random
 
 /**
  * 手绘特调咖啡「随杯卡」渲染器 v3（Android Canvas 本地渲染）。
@@ -28,15 +28,16 @@ object CardRenderer {
     const val WIDTH = 1200
     const val HEIGHT = 675
 
-    /** iOS 同款三模板：卡片本身渲染不变（底色/纸纹），只对齐名称与说明。 */
+
     val templates = listOf(
-        CardTemplate("LIGHT", "杂志", "左图右文，像一本咖啡杂志"),
-        CardTemplate("DARK", "海报", "满版封面 + 大字标题"),
-        CardTemplate("LIME", "留白", "奶油纸底，安静留白")
+        CardTemplate("LIGHT", "棉纸", "暖白棉纹 · 手绘杯图"),
+        CardTemplate("DARK", "黑卡", "深咖纸面 · 浅色反印"),
+        CardTemplate("LIME", "留白", "素白细纹 · 轻排版")
     )
 
-    /** iOS 同款 8 个主题色。 */
+
     val themeOptions = listOf(
+        CardTheme("#A24C31", "陶土"),
         CardTheme("#A3CD39", "青柠"),
         CardTheme("#6B4A33", "咖啡"),
         CardTheme("#26231F", "墨色"),
@@ -48,8 +49,8 @@ object CardRenderer {
     )
 
     val orientations = listOf(
-        Orientation("LANDSCAPE", "A6 横版"),
-        Orientation("PORTRAIT", "A6 竖版")
+        Orientation("LANDSCAPE", "横版"),
+        Orientation("PORTRAIT", "竖版")
     )
 
     const val EXPORT_SOCIAL = "SOCIAL"
@@ -61,10 +62,10 @@ object CardRenderer {
         if (exportSize == EXPORT_PRINT_A6) "咖啡店随杯卡可打印" else "导出分享图"
 
     fun templateLabel(templateId: String): String =
-        templates.firstOrNull { it.id == templateId }?.label ?: "杂志"
+        templates.firstOrNull { it.id == templateId }?.label ?: "棉纸"
 
     fun ratioLabel(orientation: String): String =
-        if (orientation == "PORTRAIT") "A6 竖版" else "A6 横版"
+        if (orientation == "PORTRAIT") "竖版" else "横版"
 
     fun socialSize(orientation: String): CardSize =
         if (orientation == "PORTRAIT") CardSize("SOCIAL_PORTRAIT", "社交竖版", 1200, 1600)
@@ -97,6 +98,7 @@ object CardRenderer {
 
     /** 兼容旧调用：按 config.orientation 选择社交尺寸渲染。 */
     fun render(
+        resources: Resources,
         recipe: Recipe,
         config: RecipeCardConfig,
         coverBitmap: Bitmap? = null,
@@ -113,12 +115,20 @@ object CardRenderer {
         val w = size.width.toFloat()
         val h = size.height.toFloat()
         val dark = config.template == "DARK"
-        val lime = config.template == "LIME"
-        val theme = parseColor(config.themeColorHex) ?: Color.parseColor("#A3CD39")
-        val ink = if (dark) Color.parseColor("#F1EDE4") else Color.parseColor("#2A2620")
+        val theme = parseColor(config.themeColorHex) ?: Color.parseColor("#A24C31")
+        fun printChannel(value: Int) = (if (dark) value * .54f + 117f else value * .82f).toInt()
+        val accent = Color.rgb(printChannel(Color.red(theme)), printChannel(Color.green(theme)), printChannel(Color.blue(theme)))
+        drawBackground(canvas, w, h, config.template, resources)
 
-        drawBackground(canvas, w, h, config.template)
-
+        val cotton = config.template == "LIGHT"
+        if (cotton) {
+            val edge = listOfNotNull(layout.boxes[CardElement.CATEGORY], layout.boxes[CardElement.META]).maxOfOrNull { it.bottom }
+            if (edge != null && edge < h * .19f) {
+                val u = w / 640f
+                val mx = (if (layout.portrait) 42f else 36f) * u
+                canvas.drawRect(mx, edge + 10f * u, w - mx, edge + 11.35f * u, Paint().apply { color = 0xBF2A2723.toInt() })
+            }
+        }
         // 插画（在文字之前绘制；默认排版保证不重叠，手动画布上有碰撞检测）
         val illustration = when (config.coverKind) {
             "ILLUSTRATION" -> illustrationBitmap
@@ -127,26 +137,21 @@ object CardRenderer {
             "BEAN" -> beanBitmap
             else -> null
         }
-        layout.illustration?.let { rect ->
+        layout.illustration?.let { box ->
             if (CardElement.ILLUSTRATION !in config.hidden) {
+                val rect = box
+                val artwork = if (cotton && config.coverKind == "CUP") cottonCup(recipe) else null
                 if (illustration != null) {
                     drawArtwork(canvas, illustration, rect, config.illustrationShadow)
+                } else if (artwork != null) {
+                    val image = BitmapFactory.decodeResource(resources, artwork)
+                    drawArtwork(canvas, image, rect, false)
+                    image.recycle()
                 } else {
-                    drawCupArt(canvas, rect, recipe, theme, dark)
+                    drawGlass(canvas, rect, resources, recipe.layers, recipe.stirred, recipe.resolvedCapacity, recipe.glass)
                 }
             }
         }
-
-        // 细横线
-        val hairlineRight = if (!layout.portrait) {
-            (layout.illustration?.left ?: (w - layout.mx)) - h * 0.03f
-        } else {
-            w - layout.mx
-        }
-        canvas.drawRect(
-            RectF(layout.mx, layout.hairlineY, hairlineRight, layout.hairlineY + 1.6f),
-            Paint().apply { color = withAlpha(ink, if (dark) 0.24f else 0.18f) }
-        )
 
         // 文本元素
         CardElement.textOnes.forEach { id ->
@@ -155,6 +160,10 @@ object CardRenderer {
             var y = box.top
             block.lines.forEach { line ->
                 val paint = CardLayoutEngine.paintFor(line.style, line.fontSize, dark, w / 640f)
+                when (line.style) {
+                    CardTextStyle.ENGLISH, CardTextStyle.FLAVOR_LABEL, CardTextStyle.KEYWORDS -> paint.color = accent
+                    else -> Unit
+                }
                 y += line.fontSize * 0.86f
                 val x = when (line.align) {
                     "CENTER" -> box.centerX() - paint.measureText(line.text) / 2f
@@ -166,42 +175,33 @@ object CardRenderer {
             }
         }
 
-        // 竖版关键词下方的极细主题色短线（保持原设计细节）
-        if (layout.portrait && CardElement.KEYWORDS !in config.hidden) {
-            layout.boxes[CardElement.KEYWORDS]?.let { box ->
-                val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(theme, 0.75f) }
-                canvas.drawRect(
-                    RectF(box.centerX() - w * 0.035f, box.bottom + h * 0.012f,
-                        box.centerX() + w * 0.035f, box.bottom + h * 0.014f),
-                    accent
-                )
-            }
-        }
-
-        drawPaperGrain(canvas, w, h, dark)
         return bitmap
     }
 
-    private fun drawBackground(canvas: Canvas, w: Float, h: Float, template: String) {
-        val dark = template == "DARK"
-        val lime = template == "LIME"
-        val colors = when {
-            dark -> intArrayOf(Color.parseColor("#17150F"), Color.parseColor("#23201A"))
-            lime -> intArrayOf(Color.parseColor("#F3F7E4"), Color.parseColor("#DEE99F"))
-            else -> intArrayOf(Color.parseColor("#F7F3E8"), Color.parseColor("#F1EBDD"))
+    private fun cottonCup(recipe: Recipe): Int? {
+        val ids = recipe.layers.map { it.ingredientId }.toSet()
+        if ("espresso" !in ids && "coldbrew" !in ids) return null
+        val milky = ids.any { it in setOf("milk", "oat", "coconut", "soy", "foam", "cream") }
+        return when (recipe.glass) {
+            GlassStyle.LATTE -> if (milky) R.drawable.ink_latte else R.drawable.ink_ceramic
+            GlassStyle.TULIP -> if (milky) R.drawable.ink_tulip_milk else R.drawable.ink_tulip
+            GlassStyle.HIGHBALL -> if (milky) R.drawable.ink_highball_milk else R.drawable.ink_highball
         }
-        canvas.drawRect(0f, 0f, w, h, Paint().apply {
-            shader = LinearGradient(0f, 0f, w, h, colors, null, Shader.TileMode.CLAMP)
+    }
+
+    private fun drawBackground(canvas: Canvas, w: Float, h: Float, template: String, resources: Resources) {
+        canvas.drawColor(Color.parseColor(when (template) {
+            "DARK" -> "#252321"
+            "LIME" -> "#FFFFFE"
+            else -> "#FEF7E8"
+        }))
+        val stock = BitmapFactory.decodeResource(resources, R.drawable.cotton_stock)
+        val side = maxOf(w, h)
+        val dest = RectF((w - side) / 2, (h - side) / 2, (w + side) / 2, (h + side) / 2)
+        canvas.drawBitmap(stock, null, dest, Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            alpha = when (template) { "LIME" -> 14; "LIGHT" -> 42; else -> 33 }
         })
-        if (!dark) {
-            canvas.drawRect(0f, 0f, w, h, Paint().apply {
-                shader = RadialGradient(
-                    w * 0.5f, h * 0.32f, maxOf(w, h) * 0.72f,
-                    intArrayOf(Color.argb(26, 255, 245, 220), Color.TRANSPARENT),
-                    null, Shader.TileMode.CLAMP
-                )
-            })
-        }
+        stock.recycle()
     }
 
     private fun drawArtwork(canvas: Canvas, bitmap: Bitmap, rect: RectF, shadow: Boolean) {
@@ -226,73 +226,9 @@ object CardRenderer {
         canvas.drawBitmap(bitmap, null, RectF(dx, dy, dx + dw, dy + dh), Paint(Paint.FILTER_BITMAP_FLAG))
     }
 
-    private fun drawCupArt(canvas: Canvas, rect: RectF, recipe: Recipe, theme: Int, dark: Boolean) {
-        val cx = rect.centerX()
-        val top = rect.top + rect.height() * 0.10f
-        val cupH = rect.height() * 0.70f
-        val topW = rect.width() * 0.52f
-        val bottomW = rect.width() * 0.40f
-        val cup = Path().apply {
-            moveTo(cx - topW / 2f, top)
-            lineTo(cx + topW / 2f, top)
-            lineTo(cx + bottomW / 2f, top + cupH)
-            quadTo(cx + bottomW / 2f + 10f, top + cupH + 26f, cx + bottomW / 2f - 12f, top + cupH + 26f)
-            lineTo(cx - bottomW / 2f + 12f, top + cupH + 26f)
-            quadTo(cx - bottomW / 2f - 10f, top + cupH + 26f, cx - bottomW / 2f, top + cupH)
-            close()
-        }
-        canvas.drawPath(cup, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(52, 255, 255, 255) })
-        canvas.save()
-        canvas.clipPath(cup)
-        val total = recipe.layers.sumOf { it.grams }.coerceAtLeast(1)
-        var bottom = top + cupH + 26f
-        recipe.layers.forEach { layer ->
-            val lh = cupH * (layer.grams.toFloat() / total)
-            val color = parseColor(layer.colorHex) ?: Color.parseColor("#C9A875")
-            canvas.drawRect(
-                cx - topW / 2f - 10f, bottom - lh, cx + topW / 2f + 10f, bottom,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = withAlpha(color, 0.92f) }
-            )
-            bottom -= lh
-        }
-        canvas.restore()
-        canvas.drawPath(
-            cup,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 4f
-                color = withAlpha(Color.parseColor("#2A2620"), 0.55f)
-                strokeJoin = Paint.Join.ROUND
-            }
-        )
-        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(theme, 0.5f) }
-        canvas.drawCircle(rect.left + rect.width() * 0.12f, rect.top + rect.height() * 0.10f, rect.width() * 0.02f, dot)
-    }
-
-    private fun drawPaperGrain(canvas: Canvas, w: Float, h: Float, dark: Boolean) {
-        val random = Random(0xA6C0)
-        val light = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(if (dark) 14 else 18, 255, 255, 255)
-        }
-        val darkDot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(if (dark) 10 else 12, 90, 70, 42)
-        }
-        repeat(520) {
-            val x = random.nextFloat() * w
-            val y = random.nextFloat() * h
-            val r = 0.5f + random.nextFloat() * 1.3f
-            if (random.nextBoolean()) canvas.drawCircle(x, y, r, light) else canvas.drawCircle(x, y, r, darkDot)
-        }
-    }
-
     private fun parseColor(raw: String?): Int? = runCatching {
-        Color.parseColor(raw ?: "#A3CD39")
+        Color.parseColor("#" + (raw ?: "A24C31").removePrefix("#"))
     }.getOrNull()
-
-    private fun withAlpha(color: Int, alpha: Float): Int = Color.argb(
-        (alpha.coerceIn(0f, 1f) * 255).toInt(),
-        Color.red(color), Color.green(color), Color.blue(color)
-    )
 
     data class CardTemplate(val id: String, val label: String, val caption: String = "")
     data class CardTheme(val hex: String, val label: String)

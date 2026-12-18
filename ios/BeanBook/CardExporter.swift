@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import UIKit
 import Photos
+import ImageIO
 
 // MARK: - 宣传卡片导出
 //
@@ -62,7 +63,18 @@ enum PromoCardExporter {
         renderer.scale = 1
         renderer.isOpaque = false
         guard let image = renderer.uiImage else { return nil }
-        return image.pngData()
+        guard config.effectiveExportSize == .printA6 else { return image.pngData() }
+        // 让打印软件按 A6 物理尺寸打开，不沿用屏幕图片的默认分辨率。
+        let data = NSMutableData()
+        guard let cgImage = image.cgImage,
+              let target = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)
+        else { return nil }
+        let properties: [CFString: Any] = [
+            kCGImagePropertyDPIWidth: 300,
+            kCGImagePropertyDPIHeight: 300
+        ]
+        CGImageDestinationAddImage(target, cgImage, properties as CFDictionary)
+        return CGImageDestinationFinalize(target) ? data as Data : nil
     }
 
     /// 生成临时 PNG 文件，用于系统分享面板（AirDrop、微信、打印等）。

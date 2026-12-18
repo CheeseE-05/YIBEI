@@ -1,6 +1,26 @@
 import Foundation
 
 let CUP_CAPACITY = 420
+let cupRange = 30...2000
+
+enum GlassStyle: String, CaseIterable {
+    case highball, tulip, latte
+    var title: String {
+        switch self {
+        case .highball: return "高球杯"
+        case .tulip: return "郁金香杯"
+        case .latte: return "拿铁杯"
+        }
+    }
+    static var preferred: GlassStyle {
+        GlassStyle(rawValue: UserDefaults.standard.string(forKey: "glassStyle") ?? "") ?? .tulip
+    }
+}
+
+var preferredCupCapacity: Int {
+    let saved = UserDefaults.standard.integer(forKey: "cupCapacityGrams")
+    return cupRange.contains(saved) ? saved : CUP_CAPACITY
+}
 let IMAGE_DIRECTORY = "bean_images"
 
 enum Roast: String, Codable, CaseIterable, Identifiable, Hashable {
@@ -229,6 +249,12 @@ struct Recipe: Identifiable, Codable, Hashable {
     var price: Int? = nil
     /// 1.2 视觉功能：每杯配方可保存一张横版宣传卡片的配置（可选，旧数据没有这个字段，解码为 nil）。
     var promoCard: PromoCardConfig? = nil
+    var cupCapacity: Int? = nil
+    var glassStyle: String? = nil
+    var glass: GlassStyle { GlassStyle(rawValue: glassStyle ?? "") ?? .tulip }
+    var resolvedCapacity: Int {
+        max(totalGrams, cupCapacity.flatMap { cupRange.contains($0) ? $0 : nil } ?? CUP_CAPACITY)
+    }
 
     var totalGrams: Int { layers.reduce(0) { $0 + $1.grams } }
 }
@@ -285,9 +311,11 @@ struct MakerDraft {
     var layers: [RecipeLayer] = []
     var beanId: String?
     var stirred: Bool = false
+    var capacity: Int = preferredCupCapacity
+    var glass: GlassStyle = .preferred
 
     var totalGrams: Int { layers.reduce(0) { $0 + $1.grams } }
-    var remaining: Int { max(CUP_CAPACITY - totalGrams, 0) }
+    var remaining: Int { max(capacity - totalGrams, 0) }
 }
 
 let palette: [String] = [
@@ -394,17 +422,17 @@ enum PromoCardTemplate: String, Codable, CaseIterable, Identifiable, Hashable {
 
     var label: String {
         switch self {
-        case .magazine: return "杂志"
-        case .poster: return "海报"
+        case .magazine: return "棉纸"
+        case .poster: return "黑卡"
         case .minimal: return "留白"
         }
     }
 
     var caption: String {
         switch self {
-        case .magazine: return "左图右文，像一本咖啡杂志"
-        case .poster: return "满版封面 + 大字标题"
-        case .minimal: return "奶油纸底，安静留白"
+        case .magazine: return "暖白棉纹 · 手绘杯图"
+        case .poster: return "深咖纸面 · 浅色反印"
+        case .minimal: return "素白细纹 · 轻排版"
         }
     }
 }
@@ -452,9 +480,9 @@ enum PromoCardRatio: String, Codable, CaseIterable, Identifiable, Hashable {
 
     var label: String {
         switch self {
-        case .wide: return "A6 横版"
+        case .wide: return "横版"
         case .classic: return "3:2 横版"
-        case .portrait: return "A6 竖版"
+        case .portrait: return "竖版"
         }
     }
 
@@ -641,7 +669,7 @@ struct PromoCardConfig: Codable, Hashable {
             title: recipe.name,
             subtitle: subtitle,
             tags: Array(tags.prefix(4)),
-            themeHex: "A3CD39",
+            themeHex: "A24C31",
             updatedAt: nowMillis()
         )
     }

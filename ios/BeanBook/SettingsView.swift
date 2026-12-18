@@ -57,9 +57,14 @@ struct SettingsView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 18) {
                         header
+                        HStack(spacing: 6) {
+                            jump("数据备份", target: "settings_data", proxy: proxy)
+                            jump("AI 服务", target: "settings_text_api", proxy: proxy)
+                            jump("关于", target: "settings_about", proxy: proxy)
+                        }.padding(4).liquidGlassSurface(in: Capsule(), interactive: true)
                         appearanceSection
-                        aiSection
                         dataSection.id("settings_data")
+                        aiSection
                         aboutSection.id("settings_about")
                         if let message {
                             messageView(message, isError: messageIsError)
@@ -117,17 +122,16 @@ struct SettingsView: View {
 
     private var topBar: some View {
         HStack(spacing: 10) {
-            RoundIconButton(systemName: "chevron.left", accessibilityLabel: "返回统计") {
+            RoundIconButton(systemName: "chevron.left", accessibilityLabel: "返回") {
                 dismiss()
             }
             VStack(alignment: .leading, spacing: 2) {
-                Overline(text: "SETTINGS")
-                Text("设置")
+                Text("设置与数据")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(C.ink)
             }
             Spacer()
-            Text("1.2 · \(buildNumber)")
+            Text("\(appVersion) · \(buildNumber)")
                 .font(.mono(9))
                 .foregroundStyle(C.muted)
         }
@@ -137,50 +141,64 @@ struct SettingsView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("把豆仓调成你喜欢的样子")
-                .font(.display(28))
-                .foregroundStyle(C.ink)
-            Text("外观、AI 文案、数据备份都在这里；所有数据仍然只保存在本机。")
-                .font(.system(size: 12))
-                .foregroundStyle(C.muted)
-                .lineSpacing(3)
-        }
+        HStack(spacing: 13) {
+            Image("dock_maker").resizable().scaledToFit().frame(width: 33, height: 33).padding(10)
+                .background(Color(hex: "E9682D"), in: RoundedRectangle(cornerRadius: 16))
+            VStack(alignment: .leading, spacing: 5) {
+                Text("忆杯手记").font(.display(21)).foregroundStyle(C.ink)
+                Text("外观、数据备份与 AI 服务。设置仅保存在本机。").font(.system(size: 11)).foregroundStyle(C.muted)
+            }
+        }.padding(.vertical, 8)
     }
 
-    // MARK: - 外观
+    private func jump(_ label: String, target: String, proxy: ScrollViewProxy) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.32)) { proxy.scrollTo(target, anchor: .top) }
+        } label: {
+            HStack(spacing: 4) {
+                Text(label).font(.system(size: 13, weight: .medium))
+                Image(systemName: "arrow.down").font(.system(size: 10))
+            }.foregroundStyle(C.ink).frame(maxWidth: .infinity).frame(height: 40).contentShape(Capsule())
+        }.buttonStyle(.plain)
+    }
 
     private var appearanceSection: some View {
         settingsCard(title: "外观", overline: "APPEARANCE", symbol: "circle.lefthalf.filled") {
-            VStack(spacing: 8) {
+            HStack(spacing: 9) {
                 ForEach(AppAppearance.allCases) { appearance in
+                    let selected = appearanceRaw == appearance.rawValue
                     Button {
                         appearanceRaw = appearance.rawValue
                         haptic()
                     } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: appearance.symbol)
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(C.forest)
-                                .frame(width: 22)
-                            Text(appearance.label)
-                                .font(.system(size: 13.5, weight: .medium))
-                                .foregroundStyle(C.ink)
-                            Spacer()
-                            if appearanceRaw == appearance.rawValue {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: 15))
-                                    .foregroundStyle(C.lime)
-                            }
-                        }
-                        .padding(.horizontal, 13)
-                        .frame(height: 46)
-                        .background(appearanceRaw == appearance.rawValue ? C.limeSoft : C.paperSoft)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
+                        VStack(spacing: 9) {
+                            HStack(spacing: 0) {
+                                if appearance != .dark { themePreview(dark: false) }
+                                if appearance != .light { themePreview(dark: true) }
+                            }.frame(height: 69).clipShape(RoundedRectangle(cornerRadius: 14))
+                                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? C.limeDeep : C.lineSoft, lineWidth: selected ? 2 : 1))
+                            HStack(spacing: 3) {
+                                if selected { Image(systemName: "checkmark.circle.fill") }
+                                Text(appearance.label)
+                            }.font(.system(size: 12, weight: .medium)).foregroundStyle(selected ? C.forest : C.inkSoft)
+                        }.frame(maxWidth: .infinity)
+                    }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
+        }
+    }
+
+    private func themePreview(dark: Bool) -> some View {
+        ZStack {
+            Image(decorative: dark ? "dawn_night" : "dawn_day").resizable()
+            VStack(alignment: .leading, spacing: 5) {
+                Capsule().fill(dark ? .white : .black).frame(width: 23, height: 4)
+                RoundedRectangle(cornerRadius: 6).fill(.white.opacity(dark ? 0.23 : 0.85)).frame(height: 21)
+                HStack(spacing: 3) {
+                    Capsule().fill(.white.opacity(0.66)).frame(height: 8)
+                    Circle().fill(dark ? .white : .black).frame(width: 9, height: 9)
+                }
+            }.padding(8)
         }
     }
 
@@ -203,7 +221,7 @@ struct SettingsView: View {
     private var textAPISection: some View {
         settingsCard(title: "文案 API", overline: "CHAT · 可选", symbol: "text.bubble") {
             VStack(alignment: .leading, spacing: 11) {
-                Text("用于「AI 文案」生成随杯卡的英文名/标题/标签，走 OpenAI 兼容 chat/completions。不配置也可以手动设计卡片。")
+                Text("生成随杯卡的英文名、标题和标签。支持 OpenAI 兼容接口，也可以手动填写。")
                     .font(.system(size: 11))
                     .foregroundStyle(C.muted)
                     .lineSpacing(3)
@@ -309,36 +327,14 @@ struct SettingsView: View {
         selectedIndex: Int,
         onSelect: @escaping (Int) -> Void
     ) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(Array(titles.enumerated()), id: \.offset) { index, item in
-                    Button {
-                        onSelect(index)
-                        haptic()
-                    } label: {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(item.0)
-                                .font(.system(size: 12, weight: index == selectedIndex ? .semibold : .regular))
-                                .foregroundStyle(index == selectedIndex ? C.forest : C.inkSoft)
-                            if !item.1.isEmpty {
-                                Text(item.1)
-                                    .font(.system(size: 8.5))
-                                    .foregroundStyle(C.muted)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(index == selectedIndex ? C.limeSoft : C.paperSoft)
-                        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                        .overlay {
-                            if index == selectedIndex {
-                                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                    .stroke(C.lime.opacity(0.45), lineWidth: 1)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("服务预设", selection: Binding(get: { selectedIndex }, set: onSelect)) {
+                ForEach(titles.indices, id: \.self) { index in
+                    Text(titles[index].0).tag(index)
                 }
+            }.pickerStyle(.segmented)
+            if titles.indices.contains(selectedIndex), !titles[selectedIndex].1.isEmpty {
+                Text(titles[selectedIndex].1).font(.caption).foregroundStyle(C.muted)
             }
         }
     }
@@ -357,8 +353,7 @@ struct SettingsView: View {
         }
         .padding(.horizontal, 15)
         .padding(.vertical, 11)
-        .background(C.paperSoft)
-        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .lensWell(17, color: C.paperSoft)
     }
 
     private func aiButtons(
@@ -375,8 +370,7 @@ struct SettingsView: View {
                     .foregroundStyle(C.onAccent)
                     .frame(maxWidth: .infinity)
                     .frame(height: 42)
-                    .background(C.lime)
-                    .clipShape(Capsule())
+                    .liquidGlassSurface(in: Capsule(), tint: C.lime, interactive: true)
             }
             .buttonStyle(.plain)
 
@@ -389,9 +383,7 @@ struct SettingsView: View {
                 .foregroundStyle(C.ink)
                 .frame(maxWidth: .infinity)
                 .frame(height: 42)
-                .background(C.card)
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(C.line, lineWidth: 1))
+                .liquidGlassSurface(in: Capsule(), interactive: true)
             }
             .buttonStyle(.plain)
             .disabled(testing)
@@ -445,8 +437,7 @@ struct SettingsView: View {
         }
         .padding(.horizontal, 15)
         .padding(.vertical, 11)
-        .background(C.paperSoft)
-        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .lensWell(17, color: C.paperSoft)
     }
 
     // MARK: - 数据（从原「数据与分享」页迁入）
@@ -475,9 +466,7 @@ struct SettingsView: View {
                             .foregroundStyle(C.ink)
                             .frame(maxWidth: .infinity)
                             .frame(height: 42)
-                            .background(C.card)
-                            .clipShape(Capsule())
-                            .overlay(Capsule().stroke(C.line, lineWidth: 1))
+                            .liquidGlassSurface(in: Capsule(), interactive: true)
                     }
                     .buttonStyle(.plain)
 
@@ -489,9 +478,7 @@ struct SettingsView: View {
                             .foregroundStyle(C.ink)
                             .frame(maxWidth: .infinity)
                             .frame(height: 42)
-                            .background(C.card)
-                            .clipShape(Capsule())
-                            .overlay(Capsule().stroke(C.line, lineWidth: 1))
+                            .liquidGlassSurface(in: Capsule(), interactive: true)
                     }
                     .buttonStyle(.plain)
 
@@ -504,9 +491,7 @@ struct SettingsView: View {
                             .foregroundStyle(C.ink)
                             .frame(maxWidth: .infinity)
                             .frame(height: 42)
-                            .background(C.card)
-                            .clipShape(Capsule())
-                            .overlay(Capsule().stroke(C.line, lineWidth: 1))
+                            .liquidGlassSurface(in: Capsule(), interactive: true)
                     }
                     .buttonStyle(.plain)
                 }
@@ -539,8 +524,7 @@ struct SettingsView: View {
                         .foregroundStyle(C.inkSoft)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(C.paperSoft)
-                        .clipShape(Capsule())
+                        .liquidGlassSurface(in: Capsule(), interactive: true)
                 }
                 HorizontalRule()
                 aboutLine(
@@ -648,12 +632,7 @@ struct SettingsView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(C.card)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(C.lineSoft, lineWidth: 1)
-        }
+        .frostPanel(26, color: symbol == "circle.lefthalf.filled" ? C.peach : C.card)
     }
 
     private func settingsStat(value: String, label: String) -> some View {
@@ -899,10 +878,10 @@ struct SettingsView: View {
     // MARK: - 版本
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0"
     }
 
     private var buildNumber: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "3"
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "4"
     }
 }

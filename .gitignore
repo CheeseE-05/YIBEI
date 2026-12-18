@@ -1,0 +1,41 @@
+# Local toolchain and downloaded test material
+tools/*
+!tools/model-tests/
+!tools/package-github.sh
+!tools/package-release.sh
+reference/
+node_modules/
+.npm-cache/
+screenshots/*.tmp
+
+# Android build output
+.gradle/
+build/
+app/build/
+local.properties
+captures/
+
+# Signing material — keep private if you publish this project
+signing/
+keystore.properties
+
+# Build artifacts (iOS IPA, test builds)
+dist/*.ipa
+dist/*.sha256
+ios/artifacts/
+ios/build/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Local packages and developer files
+downloads/
+dist/
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+xcuserdata/
+DerivedData/

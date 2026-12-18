@@ -1,5 +1,6 @@
 package com.brewkin.beanbook.ui.screens
 
+import com.brewkin.beanbook.ui.components.GlassSegments
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -46,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.brewkin.beanbook.ui.components.frostPanel
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -53,7 +55,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.rememberAsyncImagePainter
@@ -78,11 +79,12 @@ import com.brewkin.beanbook.ui.components.SurfaceCard
 import com.brewkin.beanbook.ui.theme.BrewColors
 import com.brewkin.beanbook.ui.theme.DMMono
 import com.brewkin.beanbook.ui.theme.formatGrams
-import com.brewkin.beanbook.ui.theme.hexColor
 import com.brewkin.beanbook.ui.theme.toShortDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.brewkin.beanbook.ui.components.readingWindow
+import com.brewkin.beanbook.ui.components.lens
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -168,6 +170,7 @@ fun BeanEditScreen(
         }
     }
 
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -176,33 +179,11 @@ fun BeanEditScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .imePadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 150.dp),
+                .imePadding()
+                .readingWindow(hasActions = true),
+            contentPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircleIconButton(
-                        onClick = onBack,
-                        description = "返回",
-                        background = BrewColors.Card,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BrewColors.LineSoft)
-                    ) {
-                        BackIcon(Modifier.size(18.dp), BrewColors.Ink)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Overline(if (existing == null) "NEW BEAN" else "EDIT BEAN")
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            if (existing == null) "收进豆仓" else "编辑豆子",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = BrewColors.Ink
-                        )
-                    }
-                }
-            }
             item {
                 PhotoSection(
                     existingImage = existingImage,
@@ -288,33 +269,7 @@ fun BeanEditScreen(
                         Spacer(Modifier.height(14.dp))
                         FieldLabel("烘焙度")
                         Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Roast.entries.forEach { level ->
-                                val selected = roastName == level.name
-                                Surface(
-                                    onClick = { roastName = level.name },
-                                    modifier = Modifier.weight(1f),
-                                    color = if (selected) level.toneHex.hexColor() else BrewColors.PaperSoft,
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, BrewColors.LineSoft)
-                                ) {
-                                    Text(
-                                        level.label,
-                                        modifier = Modifier.padding(vertical = 9.dp),
-                                        textAlign = TextAlign.Center,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
-                                            letterSpacing = 0.sp,
-                                            fontSize = 11.sp
-                                        ),
-                                        color = if (selected) Color.White else BrewColors.InkSoft
-                                    )
-                                }
-                            }
-                        }
+                        GlassSegments(Roast.entries, Roast.valueOf(roastName), { it.label }) { roastName = it.name }
                         Spacer(Modifier.height(16.dp))
                         FieldLabel("风味标签 · 最多 7 个")
                         Spacer(Modifier.height(8.dp))
@@ -415,11 +370,7 @@ fun BeanEditScreen(
                         Spacer(Modifier.height(14.dp))
                         FieldLabel("保存方式")
                         Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Storage.entries.forEach {
-                                SmallChoice(it.label, storageName == it.name, { storageName = it.name })
-                            }
-                        }
+                        GlassSegments(Storage.entries, Storage.valueOf(storageName), { it.label }) { storageName = it.name }
                         Spacer(Modifier.height(14.dp))
                         BrewTextField(
                             value = note,
@@ -442,6 +393,26 @@ fun BeanEditScreen(
                     )
                 }
             }
+        }
+
+        Row(
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().height(48.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircleIconButton(
+                onClick = onBack,
+                description = "返回",
+                background = Color.Transparent,
+                border = null
+            ) { BackIcon(Modifier.size(18.dp), BrewColors.Ink) }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                if (existing == null) "收进豆仓" else "编辑豆子",
+                style = MaterialTheme.typography.headlineSmall,
+                color = BrewColors.Ink
+            )
+            Spacer(Modifier.weight(1f))
         }
 
         HyperBottomActionBar(
@@ -525,13 +496,11 @@ private fun PhotoSection(
     onPick: () -> Unit,
     onRetry: () -> Unit
 ) {
-    Column {
+    Column(Modifier.fillMaxWidth().frostPanel(27.dp, BrewColors.Peach).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(244.dp)
-                .clip(RoundedCornerShape(30.dp))
-                .background(BrewColors.Peach),
+                .height(if (chosenImage == null && existingImage == null) 97.dp else 190.dp),
             contentAlignment = Alignment.Center
         ) {
             if (chosenImage != null) {
@@ -549,28 +518,17 @@ private fun PhotoSection(
                     contentScale = ContentScale.Fit
                 )
             } else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        modifier = Modifier
-                            .size(70.dp)
-                            .clip(CircleShape)
-                            .background(BrewColors.Card.copy(alpha = 0.64f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CameraIcon(Modifier.size(27.dp), BrewColors.InkSoft)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Box(Modifier.size(96.dp, 83.dp)) {
+                        Image(androidx.compose.ui.res.painterResource(com.brewkin.beanbook.R.drawable.beans_2), null, Modifier.fillMaxSize())
+                        Box(Modifier.align(Alignment.BottomEnd).size(34.dp).frostPanel(17.dp), contentAlignment = Alignment.Center) {
+                            CameraIcon(Modifier.size(16.dp), BrewColors.Ink)
+                        }
                     }
-                    Spacer(Modifier.height(13.dp))
-                    Text(
-                        "添加豆袋照片",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = BrewColors.Ink
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "自动抠图 · 推荐干净的浅色背景",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BrewColors.Muted
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("添加豆袋照片", style = MaterialTheme.typography.titleLarge, color = BrewColors.Ink)
+                        Text("自动抠图，建议使用浅色背景", fontSize = 11.sp, color = BrewColors.Muted)
+                    }
                 }
             }
 
@@ -583,8 +541,7 @@ private fun PhotoSection(
                 if (chosenImage != null && cutoutSucceeded) {
                     Row(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(BrewColors.LimeSoft)
+                            .lens(CircleShape, BrewColors.LimeSoft, true)
                             .padding(horizontal = 9.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -628,13 +585,12 @@ private fun PhotoSection(
             Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
             ) {
                 Surface(
                     onClick = onPick,
                     shape = CircleShape,
-                    color = BrewColors.Card,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BrewColors.LineSoft)
+                    color = Color.Transparent, modifier = Modifier.lens(CircleShape, raised = true)
                 ) {
                     Row(
                         Modifier.padding(horizontal = 15.dp, vertical = 10.dp),

@@ -1,7 +1,5 @@
 package com.brewkin.beanbook.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,11 +31,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
+import com.brewkin.beanbook.R
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -68,14 +77,7 @@ fun Overline(
     modifier: Modifier = Modifier,
     color: Color = BrewColors.Muted
 ) {
-    Text(
-        text = text.uppercase(),
-        modifier = modifier,
-        style = MaterialTheme.typography.labelMedium,
-        color = color,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-    )
+    Text(text.uppercase(), modifier, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
 }
 
 @Composable
@@ -92,9 +94,7 @@ fun CircleIconButton(
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .background(background)
-            .then(if (border != null) Modifier.border(border, CircleShape) else Modifier)
+            .lens(CircleShape, if (background == Color.Transparent) BrewColors.Card else background, raised = true, edge = border)
             .clickable(onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
@@ -114,16 +114,16 @@ fun PrimaryButton(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(52.dp),
+        modifier = modifier.height(52.dp).lens(CircleShape, if (enabled) BrewColors.Ink else BrewColors.LineSoft, true),
         shape = CircleShape,
-        color = if (enabled) BrewColors.Lime else BrewColors.LineSoft,
-        contentColor = if (enabled) BrewColors.InkSolid else BrewColors.Muted,
-        shadowElevation = if (enabled) 2.dp else 0.dp
+        color = Color.Transparent,
+        contentColor = if (enabled) BrewColors.PaperSoft else BrewColors.Muted,
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 10.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -146,16 +146,15 @@ fun SecondaryButton(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(52.dp),
+        modifier = modifier.height(52.dp).lens(CircleShape, raised = true),
         shape = CircleShape,
         color = Color.Transparent,
-        contentColor = BrewColors.Ink,
-        border = BorderStroke(1.dp, BrewColors.Line)
+        contentColor = BrewColors.Ink
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text,
-                modifier = Modifier.padding(horizontal = 22.dp),
+                modifier = Modifier.padding(horizontal = 8.dp),
                 style = MaterialTheme.typography.titleMedium
             )
         }
@@ -172,8 +171,7 @@ fun TagPill(
 ) {
     Row(
         modifier = modifier
-            .clip(CircleShape)
-            .background(background)
+            .lens(CircleShape, background)
             .padding(horizontal = 11.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -192,41 +190,6 @@ fun TagPill(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SelectableChip(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val bg by animateColorAsState(
-        if (selected) BrewColors.InkSolid else BrewColors.Card,
-        animationSpec = tween(180),
-        label = "chipBg"
-    )
-    val fg by animateColorAsState(
-        if (selected) Color.White else BrewColors.InkSoft,
-        animationSpec = tween(180),
-        label = "chipFg"
-    )
-    Surface(
-        onClick = onClick,
-        modifier = modifier.height(36.dp),
-        shape = CircleShape,
-        color = bg,
-        contentColor = fg,
-        border = if (selected) null else BorderStroke(1.dp, BrewColors.LineSoft)
-    ) {
-        Box(
-            Modifier.padding(horizontal = 14.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 fun SmallChoice(
     text: String,
     selected: Boolean,
@@ -235,10 +198,9 @@ fun SmallChoice(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) BrewColors.LimeSoft else BrewColors.PaperSoft,
-        border = if (selected) BorderStroke(1.dp, BrewColors.LimeDeep.copy(alpha = 0.45f)) else null
+        modifier = modifier.lens(CircleShape, if (selected) BrewColors.LimeSoft else BrewColors.Card, true),
+        shape = CircleShape,
+        color = Color.Transparent
     ) {
         Text(
             text,
@@ -281,10 +243,7 @@ fun SectionHeading(
         verticalAlignment = Alignment.Bottom
     ) {
         Column(Modifier.weight(1f)) {
-            if (overline != null) {
-                Overline(overline, color = BrewColors.Muted)
-                Spacer(Modifier.height(5.dp))
-            }
+            if (overline != null) Overline(overline, Modifier.padding(bottom = 3.dp))
             Text(title, style = MaterialTheme.typography.headlineSmall, color = BrewColors.Ink)
         }
         if (action != null && onAction != null) {
@@ -319,16 +278,15 @@ fun BrewTextField(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(BrewColors.PaperSoft)
+            .lens(RoundedCornerShape(18.dp), BrewColors.PaperSoft.copy(alpha = .55f))
             .padding(horizontal = 15.dp, vertical = 9.dp)
     ) {
         Text(
             label,
             style = TextStyle(
-                fontFamily = DMMono,
-                fontSize = 9.sp,
-                letterSpacing = 0.8.sp
+                fontWeight = FontWeight.Medium,
+                fontSize = 11.sp,
+                letterSpacing = 0.sp
             ),
             color = BrewColors.Muted
         )
@@ -360,38 +318,36 @@ fun BrewTextField(
     }
 }
 
+fun Modifier.lens(shape: Shape, color: Color = BrewColors.Card, raised: Boolean = false,
+                  edge: BorderStroke? = null): Modifier {
+    val layer = if (raised) shadow(8.dp, shape, clip = false,
+        ambientColor = Color.Black.copy(alpha = .10f), spotColor = Color.Black.copy(alpha = .15f)) else this
+    return layer.clip(shape).glassPlate(shape, color).then(if (edge != null) Modifier.border(edge, shape) else Modifier)
+}
+
+fun Modifier.frostPanel(radius: Dp = 23.dp, color: Color = BrewColors.Card,
+                        edge: BorderStroke? = null): Modifier =
+    lens(RoundedCornerShape(radius), color, raised = true, edge = edge)
+
+fun Modifier.readingWindow(hasActions: Boolean): Modifier = statusBarsPadding().navigationBarsPadding()
+    .padding(top = 62.dp, bottom = if (hasActions) 70.dp else 0.dp)
+
 @Composable
 fun SurfaceCard(
     modifier: Modifier = Modifier,
     color: Color = BrewColors.CardPure,
-    radius: Dp = 26.dp,
-    border: BorderStroke? = BorderStroke(1.dp, BrewColors.LineSoft),
+    radius: Dp = 23.dp,
+    border: BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    // 澎湃 OS 卡片感：白底 + 1dp 细边 + 极轻阴影。
-    Column(
-        modifier = modifier
-            .shadow(
-                elevation = 1.dp,
-                shape = RoundedCornerShape(radius),
-                clip = false,
-                ambientColor = BrewColors.Ink.copy(alpha = 0.10f),
-                spotColor = BrewColors.Ink.copy(alpha = 0.10f)
-            )
-            .clip(RoundedCornerShape(radius))
-            .background(color)
-            .then(if (border != null) Modifier.border(border, RoundedCornerShape(radius)) else Modifier)
-    ) {
-        content()
-    }
+    Column(modifier.frostPanel(radius, color, border), content = content)
 }
 
 @Composable
 fun StatusTag(status: BeanStatus, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
-            .clip(CircleShape)
-            .background(status.bgHex.hexColor())
+            .lens(CircleShape, status.bgHex.hexColor())
             .padding(horizontal = 9.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -415,28 +371,17 @@ fun BeanArtwork(
     bean: Bean,
     imageFile: File?,
     modifier: Modifier = Modifier,
-    radius: Dp = 26.dp,
-    showStatus: Boolean = true
+    radius: Dp = 28.dp,
+    showStatus: Boolean = true,
+    bare: Boolean = false
 ) {
     val status = bean.status()
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(radius))
-            .background(status.bgHex.hexColor()),
+            .then(if (bare) Modifier else Modifier.glassPlate(RoundedCornerShape(radius),status.bgHex.hexColor())),
         contentAlignment = Alignment.Center
     ) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            drawCircle(
-                color = Color.White.copy(alpha = 0.34f),
-                radius = size.minDimension * 0.34f,
-                center = Offset(size.width * 0.52f, size.height * 0.53f)
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.22f),
-                radius = size.minDimension * 0.23f,
-                center = Offset(size.width * 0.26f, size.height * 0.25f)
-            )
-        }
         if (imageFile != null) {
             androidx.compose.foundation.Image(
                 painter = coil.compose.rememberAsyncImagePainter(imageFile),
@@ -447,7 +392,7 @@ fun BeanArtwork(
                 contentScale = androidx.compose.ui.layout.ContentScale.Fit
             )
         } else {
-            BeanPlaceholder(bean, Modifier.fillMaxSize().padding(16.dp))
+            BeanPlaceholder(bean, Modifier.fillMaxSize().padding(if (bare) 0.dp else 12.dp))
         }
         if (showStatus) {
             StatusTag(status, Modifier.align(Alignment.TopStart).padding(10.dp))
@@ -457,39 +402,14 @@ fun BeanArtwork(
 
 @Composable
 fun BeanPlaceholder(bean: Bean, modifier: Modifier = Modifier) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val beanColor = bean.roast.toneHex.hexColor()
-            rotate(-24f, pivot = center) {
-                drawOval(
-                    color = BrewColors.Ink.copy(alpha = 0.10f),
-                    topLeft = Offset(w * 0.22f, h * 0.20f),
-                    size = Size(w * 0.60f, h * 0.76f)
-                )
-                drawOval(
-                    color = beanColor,
-                    topLeft = Offset(w * 0.18f, h * 0.12f),
-                    size = Size(w * 0.60f, h * 0.76f)
-                )
-                val crease = Path().apply {
-                    moveTo(w * 0.46f, h * 0.19f)
-                    cubicTo(w * 0.70f, h * 0.38f, w * 0.31f, h * 0.66f, w * 0.54f, h * 0.82f)
-                }
-                drawPath(
-                    crease,
-                    BrewColors.Ink.copy(alpha = 0.45f),
-                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-                )
-            }
-            drawCircle(
-                color = Color.White.copy(alpha = 0.55f),
-                radius = w * 0.025f,
-                center = Offset(w * 0.33f, h * 0.33f)
-            )
-        }
+    val image = when (bean.roast) {
+        com.brewkin.beanbook.data.Roast.LIGHT -> R.drawable.beans_0
+        com.brewkin.beanbook.data.Roast.MEDIUM_LIGHT -> R.drawable.beans_1
+        com.brewkin.beanbook.data.Roast.MEDIUM -> R.drawable.beans_2
+        com.brewkin.beanbook.data.Roast.MEDIUM_DARK -> R.drawable.beans_3
+        com.brewkin.beanbook.data.Roast.DARK -> R.drawable.beans_4
     }
+    androidx.compose.foundation.Image(painterResource(image), null, modifier)
 }
 
 @Composable
@@ -581,4 +501,12 @@ fun EmptyHint(
             action()
         }
     }
+}
+
+val Bean.paperTone: Color get() = when (roast) {
+    com.brewkin.beanbook.data.Roast.LIGHT -> BrewColors.Sky
+    com.brewkin.beanbook.data.Roast.MEDIUM_LIGHT -> BrewColors.LimeSoft
+    com.brewkin.beanbook.data.Roast.MEDIUM -> BrewColors.Butter
+    com.brewkin.beanbook.data.Roast.MEDIUM_DARK -> BrewColors.Rose
+    com.brewkin.beanbook.data.Roast.DARK -> BrewColors.Peach
 }
