@@ -144,63 +144,28 @@ fun BookIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(
 }
 
 @Composable
-fun ChartIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
-    val stroke = iconStroke()
-    drawLine(c, p(4f, 20f), p(20f, 20f), stroke.width, StrokeCap.Round)
-    drawLine(c, p(5.5f, 20f), p(5.5f, 13.5f), stroke.width * 1.25f, StrokeCap.Round)
-    drawLine(c, p(12f, 20f), p(12f, 8.2f), stroke.width * 1.25f, StrokeCap.Round)
-    drawLine(c, p(18.5f, 20f), p(18.5f, 4.2f), stroke.width * 1.25f, StrokeCap.Round)
-}
+fun ChartIcon(modifier: Modifier = Modifier, color: Color = Color.Black) =
+    AppSymbol(Symbol.Chart, modifier, color)
 
 @Composable
-fun PlusIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
-    val stroke = iconStroke(2.dp)
-    drawLine(c, p(12f, 5f), p(12f, 19f), stroke.width, StrokeCap.Round)
-    drawLine(c, p(5f, 12f), p(19f, 12f), stroke.width, StrokeCap.Round)
-}
+fun PlusIcon(modifier: Modifier = Modifier, color: Color = Color.Black) =
+    AppSymbol(Symbol.Plus, modifier, color)
 
 @Composable
-fun BackIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
-    val stroke = iconStroke()
-    drawLine(c, p(19f, 12f), p(5f, 12f), stroke.width, StrokeCap.Round)
-    drawLine(c, p(5f, 12f), p(11f, 6f), stroke.width, StrokeCap.Round)
-    drawLine(c, p(5f, 12f), p(11f, 18f), stroke.width, StrokeCap.Round)
-}
+fun BackIcon(modifier: Modifier = Modifier, color: Color = Color.Black) =
+    AppSymbol(Symbol.Back, modifier, color)
 
 @Composable
-fun CloseIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
-    val stroke = iconStroke(2.dp)
-    drawLine(c, p(6f, 6f), p(18f, 18f), stroke.width, StrokeCap.Round)
-    drawLine(c, p(18f, 6f), p(6f, 18f), stroke.width, StrokeCap.Round)
-}
+fun CloseIcon(modifier: Modifier = Modifier, color: Color = Color.Black) =
+    AppSymbol(Symbol.Close, modifier, color)
 
 @Composable
-fun ChevronRightIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
-    val stroke = iconStroke()
-    drawLine(c, p(9f, 5.5f), p(15.5f, 12f), stroke.width, StrokeCap.Round)
-    drawLine(c, p(15.5f, 12f), p(9f, 18.5f), stroke.width, StrokeCap.Round)
-}
+fun ChevronRightIcon(modifier: Modifier = Modifier, color: Color = Color.Black) =
+    AppSymbol(Symbol.Next, modifier, color)
 
 @Composable
-fun UndoIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
-    val stroke = iconStroke()
-    val path = Path().apply {
-        moveTo(p(4.5f, 9f).x, p(4.5f, 9f).y)
-        lineTo(p(4.5f, 4.5f).x, p(4.5f, 4.5f).y)
-        moveTo(p(4.8f, 8.7f).x, p(4.8f, 8.7f).y)
-        cubicTo(
-            p(7f, 4.2f).x, p(7f, 4.2f).y,
-            p(14.2f, 3.2f).x, p(14.2f, 3.2f).y,
-            p(18.4f, 7.1f).x, p(18.4f, 7.1f).y
-        )
-        cubicTo(
-            p(22.9f, 11.2f).x, p(22.9f, 11.2f).y,
-            p(20.1f, 20f).x, p(20.1f, 20f).y,
-            p(11.7f, 20f).x, p(11.7f, 20f).y
-        )
-    }
-    drawPath(path, c, style = stroke)
-}
+fun UndoIcon(modifier: Modifier = Modifier, color: Color = Color.Black) =
+    AppSymbol(Symbol.Undo, modifier, color)
 
 @Composable
 fun TrashIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
@@ -244,83 +209,20 @@ fun EditIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(
 }
 
 @Composable
-fun CameraIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
-    val stroke = iconStroke()
-    drawRoundRect(
-        color = c,
-        topLeft = p(3.2f, 7.3f),
-        size = Size(s(17.6f), s(12.2f)),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(s(3.1f)),
-        style = stroke
-    )
-    drawRoundRect(
-        color = c,
-        topLeft = p(8f, 4.5f),
-        size = Size(s(8f), s(4.2f)),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(s(1.5f)),
-        style = stroke
-    )
-    drawCircle(c, s(3.2f), p(12f, 13.4f), style = stroke)
-}
+fun CameraIcon(modifier: Modifier = Modifier, color: Color = Color.Black) =
+    AppSymbol(Symbol.Camera, modifier, color)
 
 @Composable
-fun ShareIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
-    val stroke = iconStroke()
-    drawRoundRect(
-        color = c,
-        topLeft = p(4.5f, 9.5f),
-        size = Size(s(15f), s(11f)),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(s(2f)),
-        style = stroke
-    )
-    val arrow = Path().apply {
-        moveTo(p(12f, 3.5f).x, p(12f, 3.5f).y)
-        lineTo(p(12f, 13.5f).x, p(12f, 13.5f).y)
-        moveTo(p(8.2f, 7.1f).x, p(8.2f, 7.1f).y)
-        lineTo(p(12f, 3.4f).x, p(12f, 3.4f).y)
-        lineTo(p(15.8f, 7.1f).x, p(15.8f, 7.1f).y)
-    }
-    drawPath(arrow, c, style = stroke)
-}
+fun ShareIcon(modifier: Modifier = Modifier, color: Color = Color.Black) =
+    AppSymbol(Symbol.Share, modifier, color)
 
 @Composable
-fun StirIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
-    val stroke = iconStroke()
-    val path = Path().apply {
-        moveTo(p(19.5f, 12f).x, p(19.5f, 12f).y)
-        cubicTo(
-            p(19.5f, 16.1f).x, p(19.5f, 16.1f).y,
-            p(16.1f, 19.5f).x, p(16.1f, 19.5f).y,
-            p(12f, 19.5f).x, p(12f, 19.5f).y
-        )
-        cubicTo(
-            p(7.9f, 19.5f).x, p(7.9f, 19.5f).y,
-            p(4.5f, 16.1f).x, p(4.5f, 16.1f).y,
-            p(4.5f, 12f).x, p(4.5f, 12f).y
-        )
-        cubicTo(
-            p(4.5f, 7.9f).x, p(4.5f, 7.9f).y,
-            p(7.9f, 4.5f).x, p(7.9f, 4.5f).y,
-            p(12f, 4.5f).x, p(12f, 4.5f).y
-        )
-        cubicTo(
-            p(15.2f, 4.5f).x, p(15.2f, 4.5f).y,
-            p(18f, 6.4f).x, p(18f, 6.4f).y,
-            p(19.2f, 9.2f).x, p(19.2f, 9.2f).y
-        )
-        moveTo(p(19.2f, 4.7f).x, p(19.2f, 4.7f).y)
-        lineTo(p(19.2f, 9.2f).x, p(19.2f, 9.2f).y)
-        lineTo(p(14.8f, 9.2f).x, p(14.8f, 9.2f).y)
-    }
-    drawPath(path, c, style = stroke)
-}
+fun StirIcon(modifier: Modifier = Modifier, color: Color = Color.Black) =
+    AppSymbol(Symbol.Cycle, modifier, color)
 
 @Composable
-fun CheckIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
-    val stroke = iconStroke(2.dp)
-    drawLine(c, p(5f, 12.3f), p(10f, 17.2f), stroke.width, StrokeCap.Round)
-    drawLine(c, p(10f, 17.2f), p(19f, 6.8f), stroke.width, StrokeCap.Round)
-}
+fun CheckIcon(modifier: Modifier = Modifier, color: Color = Color.Black) =
+    AppSymbol(Symbol.Check, modifier, color)
 
 @Composable
 fun MoreIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
@@ -331,34 +233,13 @@ fun MoreIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(
 
 @Composable
 fun BeanRatingGlyph(modifier: Modifier = Modifier, color: Color, filled: Boolean) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        rotate(-22f) {
-            if (filled) {
-                drawOval(color, topLeft = Offset(w * 0.16f, h * 0.05f), size = Size(w * 0.66f, h * 0.9f))
-                drawOval(
-                    color = Color.White.copy(alpha = 0.0f),
-                    topLeft = Offset(w * 0.42f, h * 0.1f),
-                    size = Size(w * 0.08f, h * 0.8f)
-                )
-                val crease = Path().apply {
-                    moveTo(w * 0.5f, h * 0.13f)
-                    cubicTo(w * 0.67f, h * 0.31f, w * 0.34f, h * 0.65f, w * 0.5f, h * 0.87f)
-                }
-                drawPath(
-                    crease,
-                    Color.White.copy(alpha = 0.72f),
-                    style = Stroke(width = w * 0.055f, cap = StrokeCap.Round)
-                )
-            } else {
-                drawOval(
-                    color.copy(alpha = 0.26f),
-                    topLeft = Offset(w * 0.16f, h * 0.05f),
-                    size = Size(w * 0.66f, h * 0.9f),
-                    style = Stroke(width = w * 0.07f)
-                )
-            }
+    Canvas(modifier) {
+        rotate(-24f) {
+            drawOval(if (filled) color else com.brewkin.beanbook.ui.theme.BrewColors.Line,
+                Offset(size.width * .16f, 0f), Size(size.width * .68f, size.height))
+        }
+        if (filled) rotate(-10f) {
+            drawLine(Color.White.copy(alpha = .7f), p(12f, 5.4f), p(12f, 18.6f), 1.2.dp.toPx(), StrokeCap.Round)
         }
     }
 }
@@ -379,52 +260,20 @@ fun DotRow(modifier: Modifier = Modifier, count: Int = 5, filled: Int, color: Co
 }
 
 @Composable
-fun SparkIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
-    val stroke = iconStroke()
-    val path = Path().apply {
-        moveTo(p(12f, 3.5f).x, p(12f, 3.5f).y)
-        lineTo(p(13.7f, 9f).x, p(13.7f, 9f).y)
-        lineTo(p(19.7f, 10.3f).x, p(19.7f, 10.3f).y)
-        lineTo(p(13.7f, 11.8f).x, p(13.7f, 11.8f).y)
-        lineTo(p(12f, 20.5f).x, p(12f, 20.5f).y)
-        lineTo(p(10.4f, 11.8f).x, p(10.4f, 11.8f).y)
-        lineTo(p(4.5f, 10.3f).x, p(4.5f, 10.3f).y)
-        lineTo(p(10.4f, 9f).x, p(10.4f, 9f).y)
-        close()
-    }
-    drawPath(path, c, style = stroke)
-}
+fun SparkIcon(modifier: Modifier = Modifier, color: Color = Color.Black) =
+    AppSymbol(Symbol.Wand, modifier, color)
 
 // —— 卡片编辑器（iOS SF Symbols 风格）新增图标 ——
 
 /** 设计工具：三条横向滑杆 + 圆点（slider.horizontal.3）。 */
 @Composable
-fun SlidersIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
-    val stroke = iconStroke()
-    drawLine(c, p(4f, 7f), p(20f, 7f), stroke.width, StrokeCap.Round)
-    drawLine(c, p(4f, 12f), p(20f, 12f), stroke.width, StrokeCap.Round)
-    drawLine(c, p(4f, 17f), p(20f, 17f), stroke.width, StrokeCap.Round)
-    drawCircle(c, s(1.9f), p(9f, 7f), style = Stroke(width = stroke.width))
-    drawCircle(c, s(1.9f), p(15.5f, 12f), style = Stroke(width = stroke.width))
-    drawCircle(c, s(1.9f), p(7.5f, 17f), style = Stroke(width = stroke.width))
-}
+fun SlidersIcon(modifier: Modifier = Modifier, color: Color = Color.Black) =
+    AppSymbol(Symbol.Sliders, modifier, color)
 
 /** AI 插画：尖头画笔（paintbrush.pointed）。 */
 @Composable
-fun BrushIcon(modifier: Modifier = Modifier, color: Color = Color.Black) = Glyph(modifier, color) { c ->
-    val stroke = iconStroke()
-    val path = Path().apply {
-        moveTo(p(19.2f, 4.8f).x, p(19.2f, 4.8f).y)
-        lineTo(p(20.2f, 10.4f).x, p(20.2f, 10.4f).y)
-        lineTo(p(13.6f, 17f).x, p(13.6f, 17f).y)
-        lineTo(p(9.2f, 19.4f).x, p(9.2f, 19.4f).y)
-        lineTo(p(11.6f, 15f).x, p(11.6f, 15f).y)
-        lineTo(p(18.2f, 8.4f).x, p(18.2f, 8.4f).y)
-        close()
-    }
-    drawPath(path, c, style = stroke)
-    drawLine(c, p(11.6f, 15f), p(9.2f, 19.4f), stroke.width, StrokeCap.Round)
-}
+fun BrushIcon(modifier: Modifier = Modifier, color: Color = Color.Black) =
+    AppSymbol(Symbol.Brush, modifier, color)
 
 /** 导入图片：相框 + 右下角下箭头（photo.badge.arrow.down）。 */
 @Composable

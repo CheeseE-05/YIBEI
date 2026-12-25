@@ -1,5 +1,22 @@
 package com.brewkin.beanbook.ui.screens
 
+import com.brewkin.beanbook.ui.components.BrewArrival
+import com.brewkin.beanbook.ui.components.floatIn
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.semantics.clearAndSetSemantics
+
+import com.brewkin.beanbook.ui.components.AppSymbol
+import com.brewkin.beanbook.ui.components.Symbol
+
+import com.brewkin.beanbook.ui.components.GlassTextButton
+
+import com.brewkin.beanbook.ui.components.GlassAlert
+import com.brewkin.beanbook.ui.components.GlassMenu
+import com.brewkin.beanbook.ui.components.GlassShape
 import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.ui.unit.sp
@@ -25,13 +42,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +70,7 @@ import com.brewkin.beanbook.ui.components.ChevronRightIcon
 import com.brewkin.beanbook.ui.components.CircleIconButton
 import com.brewkin.beanbook.ui.components.CupDisplay
 import com.brewkin.beanbook.ui.components.HyperBottomActionBar
-import com.brewkin.beanbook.ui.components.LocalBackdropHaze
+import com.brewkin.beanbook.ui.components.actionClearance
 import com.brewkin.beanbook.ui.components.MoreIcon
 import com.brewkin.beanbook.ui.components.Overline
 import com.brewkin.beanbook.ui.components.PrimaryButton
@@ -82,6 +96,9 @@ import java.util.Locale
 @Composable
 fun RecipeDetailScreen(
     recipe: Recipe,
+    isMenu: Boolean,
+    presenting: Boolean,
+    endPresentation: () -> Unit,
     bean: Bean?,
     onBack: () -> Unit,
     onEdit: () -> Unit,
@@ -93,6 +110,9 @@ fun RecipeDetailScreen(
 ) {
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
+    var anchor by remember(recipe.id) { mutableStateOf(Rect.Zero) }
+    val arrivingFromReceipt = remember(recipe.id) { presenting }
+    DisposableEffect(recipe.id) { onDispose { endPresentation() } }
     var showMore by remember { mutableStateOf(false) }
 
     fun share() {
@@ -124,22 +144,29 @@ fun RecipeDetailScreen(
             .fillMaxSize()
             .background(BrewColors.Paper)
     ) {
+        Box(Modifier.fillMaxSize().then(if (presenting) Modifier.clearAndSetSemantics {} else Modifier)) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .readingWindow(hasActions = true),
-            contentPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 28.dp + actionClearance()),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("${recipe.createdAt.toDateLabel()}  ·  ${recipe.createdAt.toTimeLabel()}", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = BrewColors.InkSoft)
+                        Text(if (isMenu) "每杯配方" else "${recipe.createdAt.toDateLabel()}  ·  ${recipe.createdAt.toTimeLabel()}", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = BrewColors.InkSoft)
                         RatingBeans(recipe.rating, filledColor = BrewColors.Ink)
                         Text(ratingText(recipe.rating), style = MaterialTheme.typography.labelSmall, color = BrewColors.InkSoft)
                     }
-                    CupDisplay(recipe.layers, recipe.stirred, Modifier.fillMaxWidth().height(222.dp),
-                        capacity = recipe.resolvedCapacity, glass = recipe.glass)
+                    CupDisplay(recipe.layers, recipe.stirred, Modifier.fillMaxWidth().height(222.dp)
+                        .then(when {
+                            presenting -> Modifier.onGloballyPositioned { anchor = it.boundsInRoot() }
+                                .graphicsLayer { alpha = 0f }
+                            arrivingFromReceipt -> Modifier
+                            else -> Modifier.floatIn(0, lift = 16f)
+                        }),
+                        capacity = recipe.resolvedCapacity, glass = recipe.glass, art = recipe.latteArt)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             recipe.price?.let { Text("¥$it", style = MaterialTheme.typography.titleSmall, color = BrewColors.Forest) }
@@ -151,7 +178,7 @@ fun RecipeDetailScreen(
                         }
                         Text("${recipe.totalGrams} g", fontSize = 23.sp, fontWeight = FontWeight.SemiBold, color = BrewColors.Ink)
                     }
-                    Column(Modifier.fillMaxWidth().frostPanel(25.dp, BrewColors.Sky).padding(17.dp),
+                    Column(Modifier.fillMaxWidth().floatIn(2).frostPanel(25.dp, BrewColors.Sky).padding(17.dp),
                         verticalArrangement = Arrangement.spacedBy(13.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             RecipeStat("${recipe.resolvedCapacity}g", "杯容量", Modifier.weight(1f))
@@ -174,7 +201,7 @@ fun RecipeDetailScreen(
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth().frostPanel(26.dp, BrewColors.LimeSoft).clickable(onClick = onMakeCard)
+                Row(Modifier.fillMaxWidth().floatIn(3).frostPanel(26.dp, BrewColors.LimeSoft).clickable(onClick = onMakeCard)
                     .padding(horizontal = 15.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                     Image(painterResource(R.drawable.tasting_pass), null, Modifier.size(55.dp))
                     Spacer(Modifier.width(12.dp))
@@ -183,12 +210,12 @@ fun RecipeDetailScreen(
                         Text("AI 文案、插画与打印", fontSize = 12.sp, color = BrewColors.InkSoft)
                     }
                     Box(Modifier.size(34.dp).lens(CircleShape, raised = true), contentAlignment = Alignment.Center) {
-                        Text("↗", color = BrewColors.Ink, fontSize = 18.sp)
+                        AppSymbol(Symbol.Open, Modifier.size(16.dp))
                     }
                 }
             }
             item {
-                Column(Modifier.fillMaxWidth().frostPanel(26.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.fillMaxWidth().floatIn(4).frostPanel(26.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("配方层次", Modifier.weight(1f), fontSize = 18.sp, color = BrewColors.Ink, fontWeight = FontWeight.Bold)
                         Text("${recipe.totalGrams} g", fontSize = 16.sp, color = BrewColors.Ink, fontWeight = FontWeight.Bold)
@@ -198,7 +225,7 @@ fun RecipeDetailScreen(
                         val percent = layer.grams * 100 / recipe.totalGrams.coerceAtLeast(1)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text((index + 1).toString().padStart(2, '0'), fontSize = 11.sp, color = BrewColors.Muted)
-                            Box(Modifier.size(12.dp).lens(CircleShape, layer.colorHex.hexColor()).border(1.dp, BrewColors.Ink.copy(alpha = .12f), CircleShape))
+                            Box(Modifier.size(12.dp).background(layer.colorHex.hexColor(), CircleShape))
                             Text(layer.name, Modifier.weight(1f), fontSize = 14.sp, color = BrewColors.Ink)
                             Text("${layer.grams}g", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = BrewColors.Ink)
                             Text("$percent%", Modifier.width(42.dp), fontSize = 12.sp, color = BrewColors.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.End)
@@ -231,9 +258,8 @@ fun RecipeDetailScreen(
                         onClick = { onOpenBean(beanForSection.id) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
                             .frostPanel(22.dp),
-                        shape = RoundedCornerShape(22.dp),
+                        shape = GlassShape(22.dp),
                         color = Color.Transparent,
                         border = null
                     ) {
@@ -293,7 +319,7 @@ fun RecipeDetailScreen(
                 background = Color.Transparent,
                 border = null
             ) { BackIcon(Modifier.size(18.dp), BrewColors.Ink) }
-            Text("配方详情", Modifier.weight(1f).padding(start = 9.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = BrewColors.Ink)
+            Text(if (isMenu) "菜单配方" else "配方详情", Modifier.weight(1f).padding(start = 9.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = BrewColors.Ink)
             CircleIconButton(onClick = onEdit, description = "编辑配方", background = BrewColors.Lime, border = null) {
                 com.brewkin.beanbook.ui.components.EditIcon(Modifier.size(18.dp), BrewColors.InkSolid)
             }
@@ -312,10 +338,9 @@ fun RecipeDetailScreen(
                     background = Color.Transparent,
                     border = null
                 ) { MoreIcon(Modifier.size(18.dp), BrewColors.Ink) }
-                DropdownMenu(
+                GlassMenu(
                     expanded = showMore,
                     onDismissRequest = { showMore = false },
-                    containerColor = BrewColors.Card.copy(alpha = 1f)
                 ) {
                     DropdownMenuItem(
                         text = { Text("编辑配方", color = BrewColors.InkSoft) },
@@ -350,28 +375,32 @@ fun RecipeDetailScreen(
         }
 
         HyperBottomActionBar(
-            modifier = Modifier.align(Alignment.BottomCenter)
+            modifier = Modifier.align(Alignment.BottomCenter).floatIn(5, lift = 39f)
         ) {
             SecondaryButton("分享", { share() }, Modifier.weight(1f))
             SecondaryButton("编辑", onEdit, Modifier.weight(1f))
-            PrimaryButton("再调一杯", onRepeat, Modifier.weight(1.5f))
+            PrimaryButton(if (isMenu) "制作这杯" else "再调一杯", onRepeat, Modifier.weight(1.5f))
+        }
+        }
+        if (presenting) {
+            if (anchor != Rect.Zero) BrewArrival(recipe, anchor, endPresentation)
+            else com.brewkin.beanbook.ui.components.GlassBackdrop(Modifier.fillMaxSize())
         }
     }
 
     if (confirmDelete) {
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { confirmDelete = false },
-            containerColor = BrewColors.Card.copy(alpha = 1f),
             title = { Text("删除这一杯？", color = BrewColors.Ink) },
-            text = { Text("删除后会从目录消失；豆仓里的豆子不会恢复。", color = BrewColors.Muted) },
+            text = { Text(if (isMenu) "只移除菜单配方，历史记录与库存不变。" else "删除这次记录，不影响菜单，已扣库存不退回。", color = BrewColors.Muted) },
             confirmButton = {
-                TextButton(onClick = {
+                GlassTextButton(onClick = {
                     confirmDelete = false
                     onDelete()
                 }) { Text("删除", color = BrewColors.Brown) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("再想想", color = BrewColors.Muted) }
+                GlassTextButton(onClick = { confirmDelete = false }) { Text("再想想", color = BrewColors.Muted) }
             }
         )
     }

@@ -140,7 +140,7 @@ object CardRenderer {
         layout.illustration?.let { box ->
             if (CardElement.ILLUSTRATION !in config.hidden) {
                 val rect = box
-                val artwork = if (cotton && config.coverKind == "CUP") cottonCup(recipe) else null
+                val artwork = if (cotton && config.coverKind == "CUP" && recipe.latteArt == null) cottonCup(recipe) else null
                 if (illustration != null) {
                     drawArtwork(canvas, illustration, rect, config.illustrationShadow)
                 } else if (artwork != null) {
@@ -148,7 +148,8 @@ object CardRenderer {
                     drawArtwork(canvas, image, rect, false)
                     image.recycle()
                 } else {
-                    drawGlass(canvas, rect, resources, recipe.layers, recipe.stirred, recipe.resolvedCapacity, recipe.glass)
+                    drawGlass(canvas, rect, resources, recipe.layers, recipe.stirred, recipe.resolvedCapacity, recipe.glass,
+                        pattern = com.brewkin.beanbook.ui.components.decodeFoam(recipe.latteArt))
                 }
             }
         }

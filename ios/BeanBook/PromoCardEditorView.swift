@@ -9,6 +9,7 @@ import UIKit
 // 保存配置到配方（Recipe.promoCard）。
 
 struct PromoCardEditorView: View {
+    @Namespace private var sheetMotion
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
 
@@ -69,20 +70,20 @@ struct PromoCardEditorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            topBar
+            topBar.floatIn(0, lift: 12)
             GeometryReader { viewport in
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 8) {
-                        if let banner { bannerView(banner) }
-                        previewCard(height: viewport.size.height)
+                        if let banner { bannerView(banner).floatIn(0, lift: 12) }
+                        previewCard(height: viewport.size.height).floatIn(1, from: 0.32, lift: 30)
                     }
                     .padding(.horizontal, 20).padding(.vertical, 8)
                     .frame(maxWidth: 760).frame(maxWidth: .infinity)
                 }
             }
             HStack(spacing: 10) {
-                creativeTools
-                outputMenu
+                creativeTools.floatIn(3, lift: 38)
+                outputMenu.floatIn(4, from: 0.4, lift: 38)
             }.padding(.horizontal, 18).padding(.vertical, 9).frame(maxWidth: 580)
         }
         .background(PaperBackground())
@@ -93,7 +94,7 @@ struct PromoCardEditorView: View {
                     saveSection
                     OutlineActionButton(title: "知道了") { showGuide = false }
                 }.padding(24)
-            }.background(PaperBackground()).presentationDetents([.medium]).presentationDragIndicator(.visible)
+            }.brewSheet(.medium).sheetZoom("guide", in: sheetMotion)
         }
         .photosPicker(isPresented: $showImportedPicker, selection: $importedPickerItem, matching: .images)
         .overlay {
@@ -166,7 +167,7 @@ struct PromoCardEditorView: View {
                 }
             )
             .environmentObject(store)
-            .presentationDetents([.large])
+            .brewSheet(.fraction(0.82)).sheetZoom("design", in: sheetMotion)
         }
         .sheet(isPresented: $showIllustration) {
             PromoCardIllustrationSheet(
@@ -184,7 +185,7 @@ struct PromoCardEditorView: View {
                 }
             )
             .environmentObject(store)
-            .presentationDetents([.large])
+            .brewSheet(.fraction(0.82)).sheetZoom("illustration", in: sheetMotion)
         }
         .sheet(isPresented: $showShare) {
             if let shareURL {
@@ -207,7 +208,7 @@ struct PromoCardEditorView: View {
                 }
             )
             .environmentObject(store)
-            .presentationDetents([.large])
+            .brewSheet(.fraction(0.82)).sheetZoom("copy", in: sheetMotion)
         }
         .alert(item: $alert) { item in
             switch item {
@@ -266,7 +267,7 @@ struct PromoCardEditorView: View {
             Button { showGuide = true } label: {
                 Image(systemName: "questionmark.circle").font(.system(size: 19)).foregroundStyle(C.inkSoft)
                     .frame(width: 40, height: 42).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel("随杯卡使用说明")
+            }.buttonStyle(.plain).sheetAnchor("guide", in: sheetMotion).accessibilityLabel("随杯卡使用说明")
             Button {
                 saveToRecipe()
             } label: {
@@ -303,7 +304,7 @@ struct PromoCardEditorView: View {
             Text("\(exportPixelText)  ·  PNG" + (config.effectiveExportSize == .printA6 ? "  ·  300 dpi" : "  ·  社交分享"))
                 .font(.mono(11)).foregroundStyle(C.muted).frame(maxWidth: .infinity).padding(.top, 6)
             if isLayoutEditing {
-                layoutPanel
+                layoutPanel.floatIn(0, lift: 20)
             }
         }
     }
@@ -388,7 +389,7 @@ struct PromoCardEditorView: View {
 
     private var creativeTools: some View {
         HStack(spacing: 0) {
-            toolButton(title: "设计", symbol: "slider.horizontal.3") { showDesign = true }
+            toolButton(title: "设计", symbol: "slider.horizontal.3") { showDesign = true }.sheetAnchor("design", in: sheetMotion)
             toolButton(title: isLayoutEditing ? "完成" : "布局", symbol: "hand.draw", active: isLayoutEditing) {
                 isLayoutEditing.toggle()
                 selectedElement = nil
@@ -398,11 +399,11 @@ struct PromoCardEditorView: View {
             toolButton(title: "AI 插画", symbol: "paintbrush.pointed") {
                 illustrationAuto = true
                 showIllustration = true
-            }
+            }.sheetAnchor("illustration", in: sheetMotion)
             toolButton(title: "AI 文案", symbol: "sparkles") {
                 aiSheetAuto = false
                 showAI = true
-            }
+            }.sheetAnchor("copy", in: sheetMotion)
         }.padding(5).liquidGlassSurface(in: Capsule())
     }
 
@@ -1458,7 +1459,6 @@ private struct PromoCardDesignSheet: View {
                     .padding(20)
                     .padding(.bottom, 20)
                 }
-                .background(PaperBackground())
                 .onAppear { runDebugTextScrollIfNeeded(proxy: proxy) }
             }
             .navigationTitle("卡片设计")
@@ -2100,7 +2100,6 @@ private struct PromoCardIllustrationSheet: View {
                 .padding(20)
                 .padding(.bottom, 20)
             }
-            .background(PaperBackground())
             .navigationTitle("AI 插画")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -2928,7 +2927,6 @@ private struct PromoCardAISheet: View {
                 .padding(20)
                 .padding(.bottom, 20)
             }
-            .background(PaperBackground())
             .navigationTitle("AI 灵感")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -15,7 +15,7 @@ struct BeanEditorView: View {
     @State private var region: String
     @State private var process: String
     @State private var roast: Roast
-    @State private var storage: Storage
+    @State private var phase: BeanPhaseEdit
     @State private var flavors: [String]
     @State private var totalText: String
     @State private var remainingText: String
@@ -45,7 +45,7 @@ struct BeanEditorView: View {
         _region = State(initialValue: bean?.region ?? "")
         _process = State(initialValue: bean?.process ?? "水洗")
         _roast = State(initialValue: bean?.roast ?? .medium)
-        _storage = State(initialValue: bean?.storage ?? .room)
+        _phase = State(initialValue: BeanPhaseEdit(bean))
         _flavors = State(initialValue: bean?.flavors ?? [])
         _totalText = State(initialValue: bean.map { Self.plainNumber($0.totalGrams) } ?? "150")
         _remainingText = State(initialValue: bean.map { Self.plainNumber($0.remainingGrams) } ?? "150")
@@ -59,11 +59,11 @@ struct BeanEditorView: View {
         VStack(spacing: 0) {
             topBar
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    photoSection
-                    basicSection
-                    roastSection
-                    weightSection
+                LazyVStack(alignment: .leading, spacing: 18) {
+                    photoSection.floatIn(0, lift: 18)
+                    basicSection.floatIn(1)
+                    flavorSection.floatIn(2)
+                    weightSection.floatIn(3)
                     if let error {
                         Text(error)
                             .font(.system(size: 12))
@@ -93,10 +93,14 @@ struct BeanEditorView: View {
             guard let item else { return }
             Task { await load(item) }
         }
-        .onAppear {
-            if existingImage == nil, let bean, let image = store.uiImage(for: bean) {
-                existingImage = image
-            }
+        .task(id: bean?.id) {
+            guard existingImage == nil, let bean,
+                  let url = store.imageURL(for: bean) else { return }
+            let image = await Task.detached(priority: .userInitiated) {
+                UIImage(contentsOfFile: url.path)?.preparingForDisplay()
+            }.value
+            guard !Task.isCancelled else { return }
+            existingImage = image
         }
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
@@ -173,7 +177,9 @@ struct BeanEditorView: View {
                     }
                 }
             }
-            .frame(maxWidth: .infinity).frame(height: previewImage == nil ? 97 : 190)
+            .frame(maxWidth: .infinity).frame(
+                height: previewImage == nil && (bean?.imagePath == nil) ? 97 : 190
+            )
 
             HStack(spacing: 8) {
                 Button {
@@ -238,15 +244,6 @@ struct BeanEditorView: View {
                         }
                     }
                 }
-            }
-            .padding(18)
-        }
-    }
-
-    private var roastSection: some View {
-        BrewCard {
-            VStack(alignment: .leading, spacing: 14) {
-                SectionHeading(title: "烘焙与风味", overline: "02 · ROAST & FLAVOR")
                 Text("烘焙度")
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(C.inkSoft)
@@ -254,9 +251,15 @@ struct BeanEditorView: View {
                     ForEach(Roast.allCases) { Text($0.label).tag($0) }
                 }.pickerStyle(.segmented)
 
-                Text("风味标签 · 最多 7 个")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(C.inkSoft)
+            }
+            .padding(18)
+        }
+    }
+
+    private var flavorSection: some View {
+        BrewCard {
+            VStack(alignment: .leading, spacing: 14) {
+                SectionHeading(title: "风味标签 · 最多 7 个", overline: "02 · FLAVOR")
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 62), spacing: 7)],
                     alignment: .leading,
@@ -328,12 +331,7 @@ struct BeanEditorView: View {
                 .font(.system(size: 13, weight: .medium))
                 .tint(C.limeDeep)
 
-                Text("保存方式")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(C.inkSoft)
-                Picker("保存方式", selection: $storage) {
-                    ForEach(Storage.allCases) { Text($0.label).tag($0) }
-                }.pickerStyle(.segmented)
+                BeanPhaseFields(edit: $phase, bean: bean, roast: roastDate, remaining: Double(remainingText) ?? 0)
 
                 BrewTextEditor(
                     label: "备注",
@@ -402,6 +400,7 @@ struct BeanEditorView: View {
             return
         }
         let remaining = min(max(Double(remainingText) ?? total, 0), total)
+        if let problem = phase.problem(bean, roast: roastDate) { error = problem; return }
         saving = true
 
         var imagePath = bean?.imagePath
@@ -421,12 +420,13 @@ struct BeanEditorView: View {
             remainingGrams: remaining,
             roastDate: Int64(Calendar.current.startOfDay(for: roastDate).timeIntervalSince1970 * 1000),
             openedAt: bean?.openedAt ?? nowMillis(),
-            storage: storage,
+            storage: bean?.storage ?? .room,
             imagePath: imagePath,
             note: note.trimmingCharacters(in: .whitespacesAndNewlines),
             createdAt: bean?.createdAt ?? nowMillis(),
-            lastUsedAt: bean?.lastUsedAt ?? 0
-        )
+            lastUsedAt: bean?.lastUsedAt ?? 0, phase: bean?.phase, frozenAt: bean?.frozenAt,
+            thawedAt: bean?.thawedAt, pausedDays: bean?.pausedDays, packGrams: bean?.packGrams
+        ).withStatus(phase.status, date: phase.millis, grams: phase.grams, place: phase.place)
         if let bean {
             store.updateBean(newBean)
             if bean.imagePath != imagePath {

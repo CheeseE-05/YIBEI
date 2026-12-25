@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 private enum BeanFilter: String, CaseIterable, Identifiable, Equatable {
-    case all, active, peak, resting, frozen
+    case all, active, resting, frozen
 
     var id: String { rawValue }
 
@@ -10,7 +10,6 @@ private enum BeanFilter: String, CaseIterable, Identifiable, Equatable {
         switch self {
         case .all: return "全部"
         case .active: return "冲煮中"
-        case .peak: return "最佳赏味"
         case .resting: return "养豆中"
         case .frozen: return "冷冻"
         }
@@ -22,14 +21,14 @@ struct BeansView: View {
     let onAddBean: () -> Void
     let onOpenBean: (String) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var filter: BeanFilter = .all
 
     private var filtered: [Bean] {
         store.recentBeans.filter { bean in
             switch filter {
             case .all: return true
-            case .active: return bean.remainingGrams > 0
-            case .peak: return bean.status == .peak
+            case .active: return bean.status == .active
             case .resting: return bean.status == .resting
             case .frozen: return bean.status == .frozen
             }
@@ -39,8 +38,8 @@ struct BeansView: View {
     var body: some View {
         AdaptivePage(maxWidth: 690) {
             VStack(alignment: .leading, spacing: 15) {
-                header
-                chips
+                header.floatIn(0, lift: 12)
+                chips.floatIn(1)
                 if store.data.beans.isEmpty {
                     EmptyState(
                         title: "收下第一支豆子",
@@ -59,19 +58,20 @@ struct BeansView: View {
                     .frostPanel(27)
                 } else {
                     LazyVStack(spacing: 15) {
-                        ForEach(filtered) { bean in
+                        ForEach(Array(filtered.enumerated()), id: \.element.id) { index, bean in
                             Button {
                                 onOpenBean(bean.id)
                             } label: {
                                 BeanShelfCard(bean: bean)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.plain).floatIn(2 + index, from: 0.35, lift: 34)
+                                .transition(.opacity.combined(with: .scale(scale: 0.94)))
                         }
                     }
-                    note
+                    note.floatIn(5)
                 }
             }
-            .padding(.top, 12)
+            .padding(.top, 12).animation(reduceMotion ? nil : .spring(duration: 0.36, bounce: 0.08), value: filter)
         }
     }
 
@@ -109,7 +109,7 @@ struct BeansView: View {
     private var note: some View {
         HStack(spacing: 9) {
             Circle().fill(C.lime).frame(width: 6, height: 6)
-            Text("照片会自动抠图。轻点咖啡豆，调整余量、查看赏味期和相关配方。")
+            Text("照片会自动抠图。轻点咖啡豆，调整余量、切换状态和查看记录。")
                 .font(.system(size: 11.5))
                 .foregroundStyle(C.muted)
                 .fixedSize(horizontal: false, vertical: true)

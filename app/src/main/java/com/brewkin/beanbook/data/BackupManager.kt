@@ -60,10 +60,10 @@ object BackupManager {
         }
         val bundle = json.decodeFromJsonElement(DatabaseBundle.serializer(), root)
         writeImages(context, bundle.images)
-        val imported = bundle.data
+        val imported = bundle.data.migrated()
         if (mode == DatabaseImportMode.REPLACE) {
             imported to TransferOutcome(
-                message = "已恢复 ${imported.beans.size} 支豆子、${imported.recipes.size} 杯配方",
+                message = "已恢复 ${imported.beans.size} 支豆子、${imported.menu.size} 款菜单、${imported.recipes.size} 条记录",
                 importedRecipes = imported.recipes.size,
                 importedBeans = imported.beans.size,
                 importedIngredients = imported.customIngredients.size
@@ -77,11 +77,12 @@ object BackupManager {
             val newIngredients = imported.customIngredients.filterNot { it.id in existingIngredients }
             val merged = current.copy(
                 beans = current.beans + newBeans,
+                menu = (current.menu + imported.menu).distinctBy { it.id },
                 recipes = (newRecipes + current.recipes).distinctBy { it.id },
                 customIngredients = current.customIngredients + newIngredients
             )
             merged to TransferOutcome(
-                message = "已合并导入 ${newBeans.size} 支豆子、${newRecipes.size} 杯配方",
+                message = "已合并导入 ${newBeans.size} 支豆子、${merged.menu.size - current.menu.size} 款菜单、${newRecipes.size} 条记录",
                 importedRecipes = newRecipes.size,
                 importedBeans = newBeans.size,
                 importedIngredients = newIngredients.size,
@@ -139,11 +140,11 @@ object BackupManager {
             }
         }
 
-        val idConflict = current.recipes.any { it.id == bundle.recipe.id }
+        val idConflict = current.recipeById(bundle.recipe.id) != null
         val importedId = if (idConflict) UUID.randomUUID().toString() else bundle.recipe.id
-        val nameConflict = current.recipes.any { it.name.trim() == bundle.recipe.name.trim() }
+        val nameConflict = current.menu.any { it.name.trim() == bundle.recipe.name.trim() }
         val importedRecipe = bundle.recipe.copy(
-            id = importedId,
+            id = importedId, stockGrams = null, frozenPack = null,
             name = if (nameConflict) "${bundle.recipe.name}（导入）" else bundle.recipe.name,
             beanId = beanId,
             beanName = beans.firstOrNull { it.id == beanId }?.name ?: bundle.recipe.beanName,
@@ -151,7 +152,7 @@ object BackupManager {
         )
         val next = current.copy(
             beans = beans,
-            recipes = listOf(importedRecipe) + current.recipes,
+            menu = listOf(importedRecipe) + current.menu,
             customIngredients = ingredients
         )
         next to TransferOutcome(

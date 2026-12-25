@@ -1,5 +1,8 @@
 package com.brewkin.beanbook.ui.screens
 
+import com.brewkin.beanbook.ui.components.AppSymbol
+import com.brewkin.beanbook.ui.components.Symbol
+
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.Image
@@ -34,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,10 +70,13 @@ import com.brewkin.beanbook.ui.components.CircleIconButton
 import com.brewkin.beanbook.ui.components.Overline
 import com.brewkin.beanbook.ui.components.PrimaryButton
 import com.brewkin.beanbook.ui.components.SecondaryButton
-import com.brewkin.beanbook.ui.components.SmallChoice
+import com.brewkin.beanbook.ui.components.GlassSegments
+import com.brewkin.beanbook.ui.components.GlassOptionStrip
+import com.brewkin.beanbook.ui.components.floatIn
 import com.brewkin.beanbook.ui.components.SurfaceCard
 import com.brewkin.beanbook.ui.theme.BrewColors
 import com.brewkin.beanbook.ui.components.readingWindow
+import com.brewkin.beanbook.ui.components.rememberFormScroll
 import com.brewkin.beanbook.ui.components.lens
 import kotlinx.coroutines.launch
 
@@ -92,7 +99,8 @@ fun SettingsScreen(
     val imageConfig by settings.imageConfig.collectAsStateWithLifecycle()
     val themeMode by settings.themeMode.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val sections = androidx.compose.foundation.lazy.rememberLazyListState()
+    val sections = rememberFormScroll()
+    var showExplanations by rememberSaveable { mutableStateOf(false) }
 
     var textProvider by remember(aiConfig) { mutableStateOf(TextProvider.CUSTOM) }
     var baseUrl by remember(aiConfig) { mutableStateOf(aiConfig.baseUrl) }
@@ -148,86 +156,87 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                Row(Modifier.fillMaxWidth().floatIn(0, lift = 12f).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                     androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.dock_maker), null,
                         Modifier.size(53.dp).background(Color(0xFFE9682D),RoundedCornerShape(16.dp)).padding(10.dp))
                     Column {
                         Text("忆杯手记", style = MaterialTheme.typography.headlineSmall, color = BrewColors.Ink)
-                        Text("外观、数据备份与 AI 服务。设置仅保存在本机。", fontSize = 11.sp, color = BrewColors.Muted)
-                    }
-                }
-            }
-            item {
-                Row(Modifier.fillMaxWidth().lens(CircleShape, raised = true).padding(4.dp)) {
-                    listOf("数据备份" to 3, "AI 服务" to 4, "关于" to 7).forEach { (label, index) ->
-                        Box(Modifier.weight(1f).height(40.dp).clip(CircleShape).clickable {
-                            scope.launch { sections.animateScrollToItem(index) }
-                        }, contentAlignment = Alignment.Center) {
-                            Text("$label  ↓", color = BrewColors.Ink, fontSize = 13.sp)
+                        if (showExplanations) {
+                            Text("外观、数据备份与 AI 服务。设置仅保存在本机。", fontSize = 11.sp, color = BrewColors.Muted)
                         }
                     }
                 }
             }
             item {
-                SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.Peach) {
+                val shortcuts = listOf("数据备份" to 3, "AI 服务" to 4, "关于" to 7)
+                GlassOptionStrip(shortcuts.map { it.first }, -1, { index ->
+                    scope.launch { sections.animateScrollToItem(shortcuts[index].second) }
+                }, modifier = Modifier.fillMaxWidth().floatIn(1)) { index, _ ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(shortcuts[index].first, color = BrewColors.Ink, fontSize = 13.sp)
+                        AppSymbol(Symbol.ArrowDown, Modifier.size(11.dp))
+                    }
+                }
+            }
+            item {
+                SurfaceCard(Modifier.fillMaxWidth().floatIn(2), color = BrewColors.Peach) {
                     Column(Modifier.padding(16.dp)) {
-                        Overline("APPEARANCE")
+                        SettingCaption(Symbol.Appearance, "APPEARANCE")
                         Text("外观", style = MaterialTheme.typography.titleLarge, color = BrewColors.Ink)
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                             ThemeMode.all.forEach { mode ->
-                                val active = themeMode == mode
                                 Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { settings.setThemeMode(mode) },
                                     horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Row(Modifier.fillMaxWidth().height(69.dp).clip(RoundedCornerShape(14.dp)).border(
-                                        if (active) 2.dp else 1.dp, if (active) BrewColors.LimeDeep else BrewColors.LineSoft, RoundedCornerShape(14.dp))) {
+                                    Row(Modifier.fillMaxWidth().height(69.dp).clip(RoundedCornerShape(14.dp))) {
                                         if (mode != ThemeMode.DARK) AppearancePreview(false, Modifier.weight(1f))
                                         if (mode != ThemeMode.LIGHT) AppearancePreview(true, Modifier.weight(1f))
                                     }
-                                    Text((if (active) "✓  " else "") + ThemeMode.label(mode), Modifier.padding(top = 9.dp),
-                                        fontSize = 12.sp, color = if (active) BrewColors.Forest else BrewColors.InkSoft)
                                 }
                             }
                         }
+                        Spacer(Modifier.height(10.dp))
+                        GlassSegments(ThemeMode.all, themeMode, ThemeMode::label) { settings.setThemeMode(it) }
                     }
                 }
             }
 
             item {
-                DataTransferSection(
-                    state = state,
-                    onExportDatabase = onExportDatabase,
-                    onImportDatabase = onImportDatabase,
-                    onImportRecipe = onImportRecipe
-                )
+                Column(Modifier.fillMaxWidth().floatIn(3)) {
+                    DataTransferSection(
+                        state = state,
+                        onExportDatabase = onExportDatabase,
+                        onImportDatabase = onImportDatabase,
+                        onImportRecipe = onImportRecipe,
+                        showExplanations = showExplanations
+                    )
+                }
             }
 
             // —— 文案 API ——
             item {
-                SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.Card) {
+                SurfaceCard(Modifier.fillMaxWidth().floatIn(4), color = BrewColors.Card) {
                     Column(Modifier.padding(18.dp)) {
-                        Overline("CHAT · 可选")
+                        SettingCaption(Symbol.TextBubble, "CHAT · 可选")
                         Spacer(Modifier.height(6.dp))
                         Text("文案 API", style = MaterialTheme.typography.headlineSmall, color = BrewColors.Ink)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "生成随杯卡的英文名、标题和标签。支持 OpenAI 兼容接口，也可以手动填写。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BrewColors.Muted
-                        )
+                        if (showExplanations) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "生成随杯卡的英文名、标题和标签。支持 OpenAI 兼容接口，也可以手动填写。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = BrewColors.Muted
+                            )
+                        }
                         Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextProvider.all.forEach { provider ->
-                                SmallChoice(TextProvider.label(provider), textProvider == provider, {
-                                    textProvider = provider
-                                    TextProvider.defaults(provider).let { (base, mdl) ->
-                                        if (base.isNotBlank()) {
-                                            baseUrl = base
-                                            model = mdl
-                                        }
-                                    }
-                                })
+                        GlassSegments(TextProvider.all, textProvider, TextProvider::label) { provider ->
+                            textProvider = provider
+                            TextProvider.defaults(provider).let { (base, mdl) ->
+                                if (base.isNotBlank()) {
+                                    baseUrl = base
+                                    model = mdl
+                                }
                             }
                         }
                         Spacer(Modifier.height(12.dp))
@@ -315,27 +324,25 @@ fun SettingsScreen(
 
             // —— 插画生成 API ——
             item {
-                SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.Card) {
+                SurfaceCard(Modifier.fillMaxWidth().floatIn(5), color = BrewColors.Card) {
                     Column(Modifier.padding(18.dp)) {
-                        Overline("AI IMAGE · IMAGES/GENERATIONS")
+                        SettingCaption(Symbol.Photo, "AI IMAGE · IMAGES/GENERATIONS")
                         Spacer(Modifier.height(6.dp))
                         Text("插画生成 API", style = MaterialTheme.typography.headlineSmall, color = BrewColors.Ink)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "OpenAI 兼容 images/generations，用于生成随杯卡的手绘水彩咖啡插画。默认预设「智谱 BigModel · GLM-Image」，官方价约 0.1 元/次（Key 需自填）。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BrewColors.Muted
-                        )
+                        if (showExplanations) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "OpenAI 兼容 images/generations，用于生成随杯卡的手绘水彩咖啡插画。默认预设「智谱 BigModel · GLM-Image」，官方价约 0.1 元/次（Key 需自填）。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = BrewColors.Muted
+                            )
+                        }
                         Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ImageProvider.all.forEach { provider ->
-                                SmallChoice(ImageProvider.label(provider), imageProvider == provider, {
-                                    imageProvider = provider
-                                    ImageProvider.defaults(provider).let { (base, mdl) ->
-                                        imageBaseUrl = base
-                                        imageModel = mdl
-                                    }
-                                })
+                        GlassSegments(ImageProvider.all, imageProvider, { if (it == ImageProvider.ZHIPU) "智谱" else ImageProvider.label(it) }) { provider ->
+                            imageProvider = provider
+                            ImageProvider.defaults(provider).let { (base, mdl) ->
+                                imageBaseUrl = base
+                                imageModel = mdl
                             }
                         }
                         Spacer(Modifier.height(12.dp))
@@ -376,17 +383,11 @@ fun SettingsScreen(
                         Spacer(Modifier.height(8.dp))
                         Text("插画尺寸", style = MaterialTheme.typography.titleSmall, color = BrewColors.InkSoft)
                         Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ImageSizes.presets.take(2).forEach { (size, label) ->
-                                SmallChoice("$size(${label})", imageSize == size, { imageSize = size })
-                            }
-                        }
+                        GlassSegments(ImageSizes.presets.take(2).map { it.first }, imageSize,
+                            { size -> "$size · ${ImageSizes.presets.first { it.first == size }.second}" }) { imageSize = it }
                         Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ImageSizes.presets.drop(2).forEach { (size, label) ->
-                                SmallChoice("$size(${label})", imageSize == size, { imageSize = size })
-                            }
-                        }
+                        GlassSegments(ImageSizes.presets.drop(2).map { it.first }, imageSize,
+                            { size -> "$size · ${ImageSizes.presets.first { it.first == size }.second}" }) { imageSize = it }
                         Spacer(Modifier.height(8.dp))
                         BrewTextField(
                             value = if (imageSize in ImageSizes.presetValues) "" else imageSize,
@@ -448,12 +449,14 @@ fun SettingsScreen(
                                 enabled = !testingImage
                             )
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "提示：「测试出图」会真实请求一次 images/generations，消耗一次 API 额度（智谱 CogView-3-Flash 有免费额度）。真实智谱返回 url，App 会自动下载；第三方网关的 b64_json 也支持。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = BrewColors.MutedLight
-                        )
+                        if (showExplanations) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "提示：「测试出图」会真实请求一次 images/generations，消耗一次 API 额度（智谱 CogView-3-Flash 有免费额度）。真实智谱返回 url，App 会自动下载；第三方网关的 b64_json 也支持。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BrewColors.MutedLight
+                            )
+                        }
                         if (testingImage) {
                             Spacer(Modifier.height(10.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -500,15 +503,13 @@ fun SettingsScreen(
             }
 
             // —— 图片理解 API（实物图 → 插画 prompt）——
-            item {
-                VisionApiSection(settings)
-            }
+            item { VisionApiSection(settings, 6, showExplanations) }
 
             // —— 关于 ——
             item {
-                SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.Card) {
+                SurfaceCard(Modifier.fillMaxWidth().floatIn(7), color = BrewColors.Card) {
                     Column(Modifier.padding(18.dp)) {
-                        Overline("ABOUT")
+                        SettingCaption(Symbol.Info, "ABOUT")
                         Spacer(Modifier.height(6.dp))
                         Text("忆杯手记 YIBEI", style = MaterialTheme.typography.headlineSmall, color = BrewColors.Ink)
                         Spacer(Modifier.height(4.dp))
@@ -518,11 +519,11 @@ fun SettingsScreen(
                             color = BrewColors.Muted
                         )
                         Spacer(Modifier.height(12.dp))
-                        Text("开发者", style = MaterialTheme.typography.labelSmall, color = BrewColors.Muted)
+                        SettingCaption(Symbol.Profile, "开发者")
                         Spacer(Modifier.height(2.dp))
                         Text("芝士鸡cheeseE", style = MaterialTheme.typography.bodyMedium, color = BrewColors.Ink)
                         Spacer(Modifier.height(10.dp))
-                        Text("开发者主页", style = MaterialTheme.typography.labelSmall, color = BrewColors.Muted)
+                        SettingCaption(Symbol.Play, "开发者主页")
                         Spacer(Modifier.height(2.dp))
                         Text(
                             "B 站：space.bilibili.com/397554088",
@@ -536,18 +537,21 @@ fun SettingsScreen(
                                 }
                             }
                         )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            "隐私说明：豆子、配方、照片与所有设置都只保存在本机；App 不会上传任何数据。只有在设置里主动点击测试连接/测试出图，或在卡片里点击 AI 生成时，才会把描述与配置发送到你填写的 AI 服务。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BrewColors.InkSoft
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "一杯一杯，慢慢写厚。 · YIBEI",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = BrewColors.MutedLight
-                        )
+                        if (showExplanations) {
+                            Spacer(Modifier.height(12.dp))
+                            SettingCaption(Symbol.Shield, "隐私说明")
+                            Text(
+                                "豆子、配方、照片与所有设置都只保存在本机；App 不会上传任何数据。只有在设置里主动点击测试连接/测试出图，或在卡片里点击 AI 生成时，才会把描述与配置发送到你填写的 AI 服务。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = BrewColors.InkSoft
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "一杯一杯，慢慢写厚。 · YIBEI",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BrewColors.MutedLight
+                            )
+                        }
                     }
                 }
             }
@@ -565,14 +569,19 @@ fun SettingsScreen(
                 border = null
             ) { BackIcon(Modifier.size(18.dp), BrewColors.Ink) }
             Spacer(Modifier.width(8.dp))
-            Text("设置与数据", style = MaterialTheme.typography.headlineSmall, color = BrewColors.Ink)
-            Spacer(Modifier.weight(1f))
+            Text("设置与数据", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, color = BrewColors.Ink)
+            Box(Modifier.height(44.dp).lens(CircleShape, control = true)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button) { showExplanations = !showExplanations }
+                .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                Text(if (showExplanations) "隐藏说明" else "显示说明",
+                    style = MaterialTheme.typography.labelLarge, color = BrewColors.Ink)
+            }
         }
     }
 }
 
 @Composable
-private fun VisionApiSection(settings: SettingsStore) {
+private fun VisionApiSection(settings: SettingsStore, order: Int, showExplanations: Boolean) {
     val config by settings.visionConfig.collectAsStateWithLifecycle()
     var baseUrl by remember(config) { mutableStateOf(config.baseUrl) }
     var apiKey by remember(config) { mutableStateOf(config.apiKey) }
@@ -582,18 +591,20 @@ private fun VisionApiSection(settings: SettingsStore) {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.Card) {
+    SurfaceCard(Modifier.fillMaxWidth().floatIn(order), color = BrewColors.Card) {
         Column(Modifier.padding(18.dp)) {
-            Overline("VISION · CHAT + IMAGE_URL")
+            SettingCaption(Symbol.Viewfinder, "VISION · CHAT + IMAGE_URL")
             Spacer(Modifier.height(6.dp))
             Text("图片理解 API", style = MaterialTheme.typography.headlineSmall, color = BrewColors.Ink)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "用于「从实物图生成」：让视觉模型看照片，描述主体/杯型/层次/配料/颜色，生成插画 prompt。" +
-                    "默认智谱 GLM-4V-Flash（Key 需自填），Key 只存本机。",
-                style = MaterialTheme.typography.bodySmall,
-                color = BrewColors.Muted
-            )
+            if (showExplanations) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "用于「从实物图生成」：让视觉模型看照片，描述主体/杯型/层次/配料/颜色，生成插画 prompt。" +
+                        "默认智谱 GLM-4V-Flash（Key 需自填），Key 只存本机。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BrewColors.Muted
+                )
+            }
             Spacer(Modifier.height(14.dp))
             BrewTextField(
                 value = baseUrl,
@@ -695,5 +706,13 @@ private fun AppearancePreview(dark: Boolean, modifier: Modifier) {
                 Box(Modifier.size(9.dp).background(ink, CircleShape))
             }
         }
+    }
+}
+
+@Composable
+private fun SettingCaption(icon: Symbol, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppSymbol(icon, Modifier.size(18.dp), BrewColors.InkSoft)
+        Overline(text)
     }
 }

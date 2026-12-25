@@ -1,11 +1,22 @@
 package com.brewkin.beanbook.ui.screens
 
+import com.brewkin.beanbook.ui.components.floatIn
+import com.brewkin.beanbook.ui.components.fromMenu
+import com.brewkin.beanbook.ui.components.cupPulse
+import androidx.compose.foundation.lazy.itemsIndexed
+
+import com.brewkin.beanbook.ui.components.AppSymbol
+import com.brewkin.beanbook.ui.components.Symbol
+
+import com.brewkin.beanbook.ui.components.GlassTextButton
+
+import com.brewkin.beanbook.ui.components.GlassAlert
+import com.brewkin.beanbook.ui.components.GlassSheet
 import com.brewkin.beanbook.ui.components.GlassSegments
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import com.brewkin.beanbook.ui.components.rememberSelectionMotion
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,16 +56,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import com.brewkin.beanbook.ui.components.GlassSlider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,10 +75,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.brewkin.beanbook.ui.components.lens
-import com.brewkin.beanbook.ui.components.QuickAction
+import com.brewkin.beanbook.BrewMode
+import com.brewkin.beanbook.data.stockCost
+import com.brewkin.beanbook.data.bagSize
+import com.brewkin.beanbook.data.BeanStatus
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -114,6 +123,7 @@ import com.brewkin.beanbook.ui.components.CloseIcon
 import com.brewkin.beanbook.ui.components.DotSeparator
 import com.brewkin.beanbook.ui.components.EditIcon
 import com.brewkin.beanbook.ui.components.CupDisplay
+import com.brewkin.beanbook.ui.components.SheetHost
 import com.brewkin.beanbook.ui.components.Overline
 import com.brewkin.beanbook.ui.components.PlusIcon
 import com.brewkin.beanbook.ui.components.PrimaryButton
@@ -139,12 +149,11 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MakerScreen(
-    shortcut: QuickAction?, onShortcutHandled: () -> Unit,
+    onDose: (Int) -> Unit, onLeave: () -> Unit, onArt: (String?) -> Unit,
     state: AppState,
     draft: MakerDraft,
     editingRecipe: Recipe?,
     imageFile: (Bean) -> File?,
-    onCancelEdit: () -> Unit,
     onPour: (IngredientSpec, Int) -> Int,
     onUndo: () -> Unit,
     onClear: () -> Unit,
@@ -172,22 +181,32 @@ fun MakerScreen(
     val allIngredients = remember(state.customIngredients) {
         state.customIngredients.map { it.toSpec() } + Ingredients.builtIn
     }
-    var showCapacity by rememberSaveable { mutableStateOf(false) }
+    val showCapacity = rememberSaveable { mutableStateOf(false) }
     var showBeanPicker by rememberSaveable { mutableStateOf(false) }
     var showSaveSheet by rememberSaveable { mutableStateOf(false) }
     var showCustomSheet by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(shortcut) {
-        when (shortcut) {
-            QuickAction.CAPACITY -> showCapacity = true
-            QuickAction.BEANS -> showBeanPicker = true
-            QuickAction.INGREDIENT -> showCustomSheet = true
-            else -> return@LaunchedEffect
-        }
-        onShortcutHandled()
+    var doseText by rememberSaveable { mutableStateOf<String?>(null) }
+    doseText?.let { text ->
+        GlassAlert(onDismissRequest = { doseText = null }, title = { Text("每杯用豆量 · g") },
+            text = {
+                Column {
+                    BrewTextField(value = text, onValueChange = { doseText = it.filter(Char::isDigit).take(3) },
+                        label = "克数", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    if (selectedBean?.status() == BeanStatus.FROZEN)
+                        Text("每袋 ${selectedBean.bagSize} g，制作时按整袋扣库。")
+                }
+            },
+            confirmButton = { GlassTextButton(enabled = (text.toIntOrNull() ?: 0) in 1..999,
+                onClick = { onDose(text.toInt()); doseText = null }) { Text("确定") } },
+            dismissButton = { GlassTextButton(onClick = { doseText = null }) { Text("取消") } })
     }
+    var artOpen by remember { mutableStateOf(false) }
+    if (artOpen) LatteStudio(draft.artwork, draft.source?.latteArt, draft.source != null,
+        close = { artOpen = false }, apply = { onArt(it); artOpen = false })
     var showClearConfirm by rememberSaveable { mutableStateOf(false) }
     var editingLayer by rememberSaveable { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
     val layerToEdit = editingLayer?.let { draft.layers.getOrNull(it) }
 
     Box(
@@ -200,83 +219,31 @@ fun MakerScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(bottom = 76.dp)
+                .padding(bottom = if (draft.mode == BrewMode.MENU || editingRecipe != null) 10.dp else 76.dp)
         ) {
-            val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 365
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 16.dp, top = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "调一杯",
-                        maxLines = 1,
-                        style = MaterialTheme.typography.displayMedium,
-                        fontSize = if (narrow) 23.sp else MaterialTheme.typography.displayMedium.fontSize,
-                        color = BrewColors.Ink
-                    )
+            val adding = draft.mode == BrewMode.MENU
+            val editing = editingRecipe != null
+            val ready = draft.layers.isNotEmpty()
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(when { adding -> "新增菜单"; editing -> "编辑配方"; else -> "调一杯" },
+                        fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp, color = BrewColors.Ink)
+                    Text(when {
+                        adding -> "仅存配方，不扣库存"
+                        editing -> editingRecipe.name
+                        draft.mode == BrewMode.BOTH -> "记录并加入菜单"
+                        else -> draft.source?.name.orEmpty()
+                    }, Modifier.weight(1f), fontSize = 13.sp, lineHeight = 18.sp, color = BrewColors.InkSoft,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
                 }
-                Box(Modifier.height(40.dp).frostPanel(20.dp).clickable { showCapacity = true }.padding(horizontal = if (narrow) 7.dp else 12.dp),
-                    contentAlignment = Alignment.Center) {
-                    Text("${draft.glass.title} ${draft.capacity}g  ⌄", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = BrewColors.Ink, maxLines = 1)
-                }
-                Spacer(Modifier.width(8.dp))
-                Surface(
-                    onClick = { if (draft.layers.isNotEmpty()) showSaveSheet = true },
-                    shape = CircleShape,
-                    color = Color.Transparent,
-                    modifier = Modifier.height(40.dp).lens(CircleShape, if (draft.layers.isEmpty()) BrewColors.LineSoft else BrewColors.Ink, true)
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = if (narrow) 9.dp else 15.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CheckIcon(
-                            Modifier.size(14.dp),
-                            if (draft.layers.isEmpty()) BrewColors.Muted else BrewColors.PaperSoft
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            if (editingRecipe != null) "保存修改" else "保存",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (draft.layers.isEmpty()) BrewColors.Muted else BrewColors.PaperSoft
-                        )
-                    }
-                }
-            }
-
-            if (editingRecipe != null) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 16.dp, top = 8.dp)
-                        .height(46.dp).frostPanel(21.dp, BrewColors.LimeSoft),
-                    shape = RoundedCornerShape(21.dp), color = Color.Transparent
-                ) {
-                    Row(Modifier.fillMaxSize().padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(29.dp).background(BrewColors.Lime, CircleShape), contentAlignment = Alignment.Center) {
-                            EditIcon(Modifier.size(14.dp), BrewColors.InkSolid)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("正在修改配方 · ${editingRecipe.name}", fontSize = 12.sp, lineHeight = 16.sp,
-                                color = BrewColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("保存后更新原配方，不会新增一杯", fontSize = 10.sp, lineHeight = 13.sp,
-                                color = BrewColors.Forest, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "取消编辑",
-                            modifier = Modifier
-                                .lens(CircleShape, BrewColors.Card, true)
-                                .clickable(onClick = onCancelEdit)
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BrewColors.Ink
-                        )
-                    }
+                Row(Modifier.fillMaxWidth().floatIn(1), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BenchAction(if (editing || adding) "取消" else "重选", Modifier.weight(1f), onClick = onLeave)
+                    BenchAction("${draft.glass.title} ${draft.capacity}g", Modifier.weight(1.65f), trailing = Symbol.Down,
+                        onClick = { showCapacity.value = true })
+                    BenchAction(if (editing || adding) "保存" else "记录", Modifier.weight(1f),
+                        primary = true, enabled = ready, onClick = { showSaveSheet = true })
                 }
             }
 
@@ -287,9 +254,14 @@ fun MakerScreen(
                         val short = maxHeight < 227.dp
                         val massWidth = minOf(86.dp,maxWidth*.216f)
                         val margin = if (draft.glass == GlassStyle.LATTE) 192.dp else 168.dp
-                        CupDisplay(draft.layers, draft.stirred, Modifier.offset(x=14.dp).size((maxWidth-margin).coerceAtLeast(0.dp),minOf(maxHeight,330.dp)),draft.capacity,draft.glass)
+                        CupDisplay(draft.layers, draft.stirred, Modifier.offset(x=14.dp).size((maxWidth-margin).coerceAtLeast(0.dp),minOf(maxHeight,330.dp))
+                            .fromMenu(draft.source?.id, when (draft.glass) {
+                                GlassStyle.LATTE -> 1.2f
+                                GlassStyle.HIGHBALL -> .71f
+                                GlassStyle.TULIP -> .775f
+                            }).cupPulse(Triple(draft.glass, draft.stirred, draft.layers.size)),draft.capacity,draft.glass,draft.artwork)
                         Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Column(Modifier.width(massWidth),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                            Column(Modifier.width(massWidth).floatIn(1, side = -.6f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                                 Text("净重 / g",fontSize=12.sp,color=BrewColors.InkSoft)
                                 Text("${draft.totalGrams}",fontSize=if(draft.totalGrams>=1000) 26.sp else 39.sp,lineHeight=45.sp,
                                     fontWeight=FontWeight.SemiBold,maxLines=1,color=BrewColors.Ink)
@@ -299,9 +271,9 @@ fun MakerScreen(
                                 Text(if(draft.remaining==0) "已满" else "可加 ${draft.remaining}g",fontSize=11.sp,maxLines=1,color=BrewColors.InkSoft)
                             }
                             Spacer(Modifier.weight(1f))
-                            Column(Modifier.lens(CircleShape,raised=true).padding(5.dp),verticalArrangement=Arrangement.spacedBy(if(short) 0.dp else 10.dp)) {
+                            Column(Modifier.floatIn(2, side = 1f).lens(CircleShape,raised=true).padding(5.dp),verticalArrangement=Arrangement.spacedBy(if(short) 5.dp else 10.dp)) {
                                 listOf("撤销",if(draft.stirred) "分层" else "搅拌","清空").forEachIndexed { i,title ->
-                                    Column(Modifier.size(44.dp,if(short) 42.dp else 51.dp).clip(CircleShape)
+                                    Column(Modifier.size(46.dp,if(short) 44.dp else 50.dp).clip(CircleShape)
                                         .clickable(enabled=i!=2 || draft.layers.isNotEmpty()) {
                                             when(i) {0 -> onUndo(); 1 -> onStir(); else -> showClearConfirm=true}
                                         }.semantics { contentDescription=title },horizontalAlignment=Alignment.CenterHorizontally,
@@ -313,38 +285,70 @@ fun MakerScreen(
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                        Text("${draft.layers.size} 层",fontSize=13.sp,fontWeight=FontWeight.SemiBold,color=BrewColors.Ink)
-                        if(draft.layers.isEmpty()) Text("按住原料倒入，轻点分层可调克重",fontSize=12.sp,color=BrewColors.InkSoft)
-                        else LazyRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            items(draft.layers.indices.reversed().toList()) { index ->
+                    Row(
+                        Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp).floatIn(2, lift = 12f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("${draft.layers.size} 层", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = BrewColors.Ink)
+                        if (draft.layers.isEmpty()) {
+                            Text("按住原料倒入，轻点分层可调克重", Modifier.padding(horizontal = 12.dp),
+                                fontSize = 12.sp, color = BrewColors.InkSoft)
+                        } else LazyRow(
+                            Modifier.weight(1f).height(56.dp),
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(draft.layers.size, key = { draft.layers.lastIndex - it }) { reverseIndex ->
+                                val index = draft.layers.lastIndex - reverseIndex
                                 val layer = draft.layers[index]
-                                Row(Modifier.height(38.dp).lens(CircleShape,raised=true).clickable { editingLayer=index }.padding(horizontal=12.dp),
-                                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                    Box(Modifier.size(10.dp).background(layer.colorHex.hexColor(),CircleShape))
-                                    Text(layer.name,fontSize=13.sp,color=BrewColors.Ink)
-                                    Text("${layer.grams}g",fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=BrewColors.Ink)
+                                Box(Modifier.height(56.dp).animateItem(placementSpec = null), contentAlignment = Alignment.Center) {
+                                    Row(
+                                        Modifier.height(38.dp).lens(CircleShape, raised = true)
+                                            .clickable { editingLayer = index }.padding(horizontal = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Box(Modifier.size(10.dp).background(layer.colorHex.hexColor(), CircleShape))
+                                        Text(layer.name, fontSize = 13.sp, color = BrewColors.Ink)
+                                        Text("${layer.grams}g", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = BrewColors.Ink)
+                                    }
                                 }
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(48.dp).frostPanel(26.dp)
-                        .clickable { showBeanPicker = true }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (selectedBean == null) Image(painterResource(R.drawable.beans_2), null, Modifier.size(34.dp, 40.dp))
-                        else BeanArtwork(selectedBean, imageFile(selectedBean), Modifier.size(34.dp,40.dp), radius = 5.dp, showStatus = false, bare = true)
-                        Text(selectedBean?.name ?: "选择咖啡豆", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = BrewColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (selectedBean != null) Text("余 ${com.brewkin.beanbook.ui.theme.formatGrams(selectedBean.remainingGrams)}", color = BrewColors.Muted, fontSize = 12.sp)
-                        ChevronRightIcon(Modifier.size(12.dp), BrewColors.Ink)
+                    Row(Modifier.fillMaxWidth().floatIn(3).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.weight(1f).height(48.dp).frostPanel(24.dp).clickable { showBeanPicker = true }
+                            .padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (selectedBean == null) Image(painterResource(R.drawable.beans_2), null, Modifier.size(34.dp, 40.dp))
+                            else BeanArtwork(selectedBean, imageFile(selectedBean), Modifier.size(34.dp,40.dp), radius = 5.dp, showStatus = false, bare = true)
+                            Column(Modifier.weight(1f)) {
+                                Text(selectedBean?.name ?: "选择咖啡豆", fontSize = 14.sp, lineHeight = 18.sp,
+                                    fontWeight = FontWeight.Medium, color = BrewColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (selectedBean != null) Text("余 ${formatGrams(selectedBean.remainingGrams)}" +
+                                    if (selectedBean.status() == BeanStatus.FROZEN) " · ${selectedBean.bagSize}g / 袋" else "",
+                                    color = BrewColors.Muted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
+                            }
+                            AppSymbol(Symbol.Down, Modifier.size(13.dp))
+                        }
+                        if (selectedBean != null) BenchAction("${draft.dose} g", trailing = Symbol.Down, modifier =
+                            Modifier.width(94.dp).semantics { contentDescription = "每杯用豆量" },
+                            onClick = { doseText = draft.dose.toString() })
                     }
-                    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(44.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("原料", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = BrewColors.Ink)
-                        Text("   按住倒入，松手即停", fontSize = 11.sp, color = BrewColors.Muted, modifier = Modifier.weight(1f))
-                        Text("＋ 自定义", Modifier.lens(CircleShape, BrewColors.LimeSoft, true).clickable { showCustomSheet = true }
-                            .padding(horizontal = 12.dp, vertical = 6.dp), fontSize = 12.sp, color = BrewColors.Forest)
+                        if (draft.canDraw) {
+                            Spacer(Modifier.weight(1f))
+                            BenchAction("手动拉花", Modifier.size(94.dp, 40.dp), onClick = { artOpen = true })
+                        } else Text("按住倒入，松手即停", fontSize = 11.sp, color = BrewColors.Muted,
+                            modifier = Modifier.weight(1f), maxLines = 1)
+                        BenchAction("自定义", Modifier.size(94.dp, 40.dp), leading = Symbol.Plus, onClick = { showCustomSheet = true })
                     }
                     LazyRow(Modifier.padding(bottom = 7.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(allIngredients) { ingredient -> IngredientCard(ingredient,onPour) }
+                        itemsIndexed(allIngredients, key = { _, item -> item.id }) { i, ingredient ->
+                            Box(Modifier.floatIn(if (i < 5) 3 + i else 0, side = .45f)) { IngredientCard(ingredient,onPour) }
+                        }
                         item { AddCustomCard { showCustomSheet = true } }
                     }
                 }
@@ -352,10 +356,10 @@ fun MakerScreen(
         }
     }
 
-    if (showCapacity) {
-        CapacitySheet(draft, editingRecipe != null, { showCapacity = false }) { grams, glass ->
+    SheetHost(showCapacity) {
+        CapacitySheet(draft, editingRecipe != null, { showCapacity.value = false }) { grams, glass ->
             onCup(grams, glass)
-            showCapacity = false
+            showCapacity.value = false
         }
     }
     if (showBeanPicker) {
@@ -389,11 +393,16 @@ fun MakerScreen(
             saving = saving,
             onDismiss = { if (!saving) showSaveSheet = false },
             onSave = { name, beanId, rating, notes, mouthfeel, sweetness, grams, price ->
+                if (saving) return@SaveCupSheet
                 saving = true
                 onSave(name, beanId, rating, notes, mouthfeel, sweetness, grams, price) { id ->
-                    saving = false
-                    showSaveSheet = false
-                    onOpenRecipe(id)
+                    if (id.isEmpty()) {
+                        saving = false
+                        android.widget.Toast.makeText(appContext, "保存失败，请检查库存及存储空间。", android.widget.Toast.LENGTH_LONG).show()
+                    } else {
+                        showSaveSheet = false
+                        onOpenRecipe(id)
+                    }
                 }
             }
         )
@@ -415,19 +424,18 @@ fun MakerScreen(
         )
     }
     if (showClearConfirm) {
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { showClearConfirm = false },
-            containerColor = BrewColors.Card.copy(alpha = 1f),
             title = { Text("倒掉这一杯？", color = BrewColors.Ink) },
             text = { Text("杯里的层次会清空，豆子和材料不会受影响。", color = BrewColors.Muted) },
             confirmButton = {
-                TextButton(onClick = {
+                GlassTextButton(onClick = {
                     showClearConfirm = false
                     onClear()
                 }) { Text("倒掉", color = BrewColors.Brown) }
             },
             dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) { Text("再留一下", color = BrewColors.Muted) }
+                GlassTextButton(onClick = { showClearConfirm = false }) { Text("再留一下", color = BrewColors.Muted) }
             }
         )
     }
@@ -471,19 +479,18 @@ private fun IngredientCard(
 ) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    var pressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, tween(120), label = "pressScale")
+    val contact = rememberSelectionMotion(1, 0)
     val color = spec.colorHex.hexColor()
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .size(80.dp, 94.dp)
-            .scale(scale)
-            .frostPanel(20.dp, if (pressed) BrewColors.LimeSoft else BrewColors.Card)
+            .graphicsLayer { scaleX = 1f - .06f * contact.lift.value; scaleY = scaleX }
+            .frostPanel(20.dp, if (contact.preview >= 0) BrewColors.LimeSoft else BrewColors.Card)
             .pointerInput(spec.id) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    pressed = true
+                    contact.press()
                     var started = false
                     var cancelled = false
                     val pourJob = scope.launch {
@@ -499,24 +506,24 @@ private fun IngredientCard(
                             }
                         }
                     }
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-                            cancelled = true
-                            pourJob.cancel()
-                            break
-                        }
-                        if (!change.pressed) {
-                            if (!started && !cancelled) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onPour(spec, (spec.rate / 2).coerceAtLeast(8))
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                            if (!change.pressed) {
+                                if (!started) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onPour(spec, (spec.rate / 2).coerceAtLeast(8))
+                                }
+                                break
                             }
-                            pourJob.cancel()
-                            break
                         }
+                    } finally {
+                        cancelled = true
+                        pourJob.cancel()
+                        contact.release()
                     }
-                    pressed = false
                 }
             }
             .padding(vertical = 3.dp, horizontal = 4.dp)
@@ -530,7 +537,7 @@ private fun IngredientCard(
     ) {
         val asset = vessel(spec.id)
         if (asset != null) Image(painterResource(asset), null, Modifier.size(48.dp))
-        else Box(Modifier.size(48.dp).padding(7.dp).background(color, RoundedCornerShape(10.dp)))
+        else AppSymbol(Symbol.Drop, Modifier.size(48.dp).padding(7.dp), color)
         Text(spec.name, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = BrewColors.Ink, maxLines = 1)
         Text(if (spec.isCustom) "自定义" else "约${spec.rate}g/s", fontSize = 10.sp, lineHeight = 15.sp, color = BrewColors.Muted)
     }
@@ -542,15 +549,13 @@ private fun AddCustomCard(onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .width(76.dp)
-            .clip(RoundedCornerShape(18.dp))
             .lens(RoundedCornerShape(18.dp),BrewColors.LimeSoft)
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp)
     ) {
         Box(
             Modifier
-                .size(38.dp)
-                .lens(CircleShape, BrewColors.Card, true),
+                .size(38.dp),
             contentAlignment = Alignment.Center
         ) {
             PlusIcon(Modifier.size(18.dp), BrewColors.Forest)
@@ -571,10 +576,8 @@ private fun BeanPickerSheet(
     onSelect: (String?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = BrewColors.Paper.copy(alpha = 1f),
-        dragHandle = { SheetHandle() }
+    GlassSheet(
+        onDismissRequest = onDismiss
     ) {
         Column(
             Modifier
@@ -600,7 +603,7 @@ private fun BeanPickerSheet(
                 Surface(
                     onClick = { onSelect(bean.id) },
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    color = if (selected) BrewColors.LimeSoft else BrewColors.PaperSoft,
+                    color = if (selected) BrewColors.Lime.copy(alpha = .15f) else Color.Transparent,
                     shape = RoundedCornerShape(20.dp)
                 ) {
                     Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -609,7 +612,7 @@ private fun BeanPickerSheet(
                             imageFile = imageFile(bean),
                             modifier = Modifier.size(60.dp),
                             radius = 15.dp,
-                            showStatus = false
+                            showStatus = false, bare = true
                         )
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
@@ -656,10 +659,8 @@ private fun CustomIngredientSheet(
     var name by rememberSaveable { mutableStateOf("") }
     var color by rememberSaveable { mutableStateOf(Ingredients.palette.first()) }
     var kind by rememberSaveable { mutableStateOf(IngredientKind.LIQUID.name) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = BrewColors.Paper.copy(alpha = 1f),
-        dragHandle = { SheetHandle() }
+    GlassSheet(
+        onDismissRequest = onDismiss
     ) {
         Column(
             Modifier
@@ -735,14 +736,8 @@ private fun CustomIngredientSheet(
             Spacer(Modifier.height(16.dp))
             Overline("质地")
             Spacer(Modifier.height(8.dp))
-            androidx.compose.foundation.layout.FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                IngredientKind.entries.forEach { entry ->
-                    SmallChoice(entry.label, kind == entry.name, { kind = entry.name })
-                }
-            }
+            GlassSegments(IngredientKind.entries.map { it.name }, kind,
+                { IngredientKind.valueOf(it).label }) { kind = it }
             if (existing.isNotEmpty()) {
                 Spacer(Modifier.height(20.dp))
                 Overline("已有的自定义材料")
@@ -800,38 +795,29 @@ private fun SaveCupSheet(
     onSave: (String, String?, Int, String, String, String, Int, Int?) -> Unit
 ) {
     val suggested = suggestedName(draft.layers)
-    var name by remember(editing?.id, suggested) { mutableStateOf(editing?.name ?: suggested) }
-    var beanId by remember(editing?.id, draft.beanId) { mutableStateOf(editing?.beanId ?: draft.beanId) }
-    var rating by remember(editing?.id) { mutableStateOf(editing?.rating ?: 4) }
-    var mouthfeel by remember(editing?.id) { mutableStateOf(editing?.mouthfeel ?: "均衡") }
-    var sweetness by remember(editing?.id) { mutableStateOf(editing?.sweetness ?: "甜感适中") }
-    var gramsText by remember(editing?.id) { mutableStateOf(editing?.beanGrams?.toString() ?: "15") }
-    var priceText by remember(editing?.id) {
-        mutableStateOf(editing?.price?.takeIf { it > 0 }?.toString() ?: "")
-    }
-    var notes by remember(editing?.id) { mutableStateOf(editing?.notes ?: "") }
+    val source = draft.source
+    var name by rememberSaveable { mutableStateOf(source?.name ?: suggested) }
+    var beanId by rememberSaveable { mutableStateOf(draft.beanId) }
+    var rating by rememberSaveable { mutableStateOf(source?.rating ?: 4) }
+    var mouthfeel by rememberSaveable { mutableStateOf(source?.mouthfeel ?: "均衡") }
+    var sweetness by rememberSaveable { mutableStateOf(source?.sweetness ?: "甜感适中") }
+    var gramsText by rememberSaveable { mutableStateOf(draft.dose.toString()) }
+    var priceText by rememberSaveable { mutableStateOf(source?.price?.takeIf { it > 0 }?.toString() ?: "") }
+    var notes by rememberSaveable { mutableStateOf(source?.notes ?: "") }
     var showBeanList by remember { mutableStateOf(false) }
-    var gramsInitialized by remember(editing?.id) { mutableStateOf(false) }
-    var lastBeanId by remember(editing?.id) { mutableStateOf<String?>(null) }
     val selectedBean = state.beanById(beanId)
-    LaunchedEffect(beanId) {
-        // 编辑态保留原配方的用豆克数；只有用户换了豆子才重新按余量预填，避免打开就被覆盖。
-        val keepEditedGrams = editing != null && !gramsInitialized
-        if (keepEditedGrams) {
-            gramsInitialized = true
-            lastBeanId = beanId
-        } else if (beanId != lastBeanId) {
-            gramsInitialized = true
-            lastBeanId = beanId
-            gramsText = if (selectedBean == null) "0"
-            else selectedBean.remainingGrams.toInt().coerceAtMost(15).toString()
-        }
+    val consumes = draft.mode == BrewMode.BOTH || draft.mode == BrewMode.BREW
+    val entered = gramsText.toIntOrNull() ?: 0
+    val doseError = when {
+        beanId == null -> null
+        selectedBean == null -> "这支豆子已移除，请重新选豆或选择不记豆子。"
+        entered !in 1..999 -> "每杯用豆量请填写 1 至 999 克。"
+        consumes && entered > selectedBean.remainingGrams -> "豆子余量不足，请调整用量或换一支豆。"
+        else -> null
     }
-    ModalBottomSheet(
+    GlassSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = BrewColors.Paper.copy(alpha = 1f),
-        dragHandle = { SheetHandle() }
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         Column(
             Modifier
@@ -846,34 +832,35 @@ private fun SaveCupSheet(
                     CloseIcon(Modifier.size(17.dp), BrewColors.Ink)
                 }
                 Spacer(Modifier.weight(1f))
-                val ready = !saving && name.isNotBlank()
-                Box(Modifier.height(44.dp).lens(CircleShape, if (ready) BrewColors.Ink else BrewColors.LineSoft, true)
+                val ready = !saving && name.isNotBlank() && doseError == null
+                Box(Modifier.height(44.dp).lens(CircleShape, if (ready) BrewColors.Ink else BrewColors.LineSoft, true, control = true)
                     .clickable(enabled = ready) {
-                        val entered = gramsText.toIntOrNull() ?: 0
-                        val max = selectedBean?.remainingGrams?.toInt() ?: Int.MAX_VALUE
-                        val grams = if (selectedBean == null) 0 else entered.coerceIn(0, max)
+                        val grams = if (selectedBean == null) 0 else entered
                         val price = priceText.toIntOrNull()?.takeIf { it > 0 }
                         onSave(name, beanId, rating, notes, mouthfeel, sweetness, grams, price)
                     }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
                     Text(when {
                         saving -> "正在保存…"
                         editing != null -> "保存修改"
-                        else -> "存入日记"
+                        draft.mode == BrewMode.MENU -> "存入菜单"
+                        draft.mode == BrewMode.BOTH -> "记录并加入菜单"
+                        else -> "确认记录"
                     }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (ready) BrewColors.PaperSoft else BrewColors.Muted)
                 }
             }
+            doseError?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = BrewColors.RoseDeep, fontSize = 12.sp) }
             Column(
                 Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
             ) {
-            Row(Modifier.fillMaxWidth().frostPanel(23.dp, BrewColors.Peach).padding(horizontal = 17.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("${draft.layers.sumOf { it.grams }} g  ·  ${draft.layers.size} 层", color = BrewColors.InkSoft, fontSize = 12.sp)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        if (editing != null) "编辑配方" else "新配方",
+                        if (editing != null) "编辑配方" else if (draft.mode == BrewMode.MENU) "菜单配方" else "记录这一杯",
                         style = MaterialTheme.typography.headlineSmall,
                         color = BrewColors.Ink
                     )
@@ -882,11 +869,11 @@ private fun SaveCupSheet(
                     modifier = Modifier.size(width = 76.dp, height = 76.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CupDisplay(draft.layers, draft.stirred, Modifier.fillMaxSize().padding(8.dp), draft.capacity, draft.glass)
+                    CupDisplay(draft.layers, draft.stirred, Modifier.fillMaxSize().padding(8.dp), draft.capacity, draft.glass, draft.artwork)
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Column(Modifier.fillMaxWidth().frostPanel(25.dp).padding(12.dp)) {
+            Column(Modifier.fillMaxWidth()) {
             BrewTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -899,7 +886,7 @@ private fun SaveCupSheet(
                 onClick = { showBeanList = !showBeanList },
                 shape = RoundedCornerShape(18.dp),
                 color = Color.Transparent,
-                modifier = Modifier.fillMaxWidth().lens(RoundedCornerShape(18.dp), BrewColors.PaperSoft.copy(alpha = .55f))
+                modifier = Modifier.fillMaxWidth().background(BrewColors.Ink.copy(alpha = .055f), RoundedCornerShape(18.dp))
             ) {
                 Row(
                     Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
@@ -962,11 +949,10 @@ private fun SaveCupSheet(
                         Text("用豆克数", style = MaterialTheme.typography.titleSmall, color = BrewColors.InkSoft)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            if (editing != null) {
-                                "剩余 ${formatGrams(selectedBean.remainingGrams)}，修改配方不会重复扣豆"
-                            } else {
-                                "剩余 ${formatGrams(selectedBean.remainingGrams)}，会从豆仓扣除"
-                            },
+                            if (!consumes) "只保存配方参数，不扣库存" else
+                                "剩余 ${formatGrams(selectedBean.remainingGrams)} · " +
+                                    (if (selectedBean.status() == BeanStatus.FROZEN) "${selectedBean.bagSize}g / 袋 · " else "") +
+                                    "扣库 ${formatGrams(selectedBean.stockCost(entered))}",
                             style = MaterialTheme.typography.bodySmall,
                             color = BrewColors.Muted
                         )
@@ -1029,10 +1015,8 @@ private fun LayerEditSheet(
     var grams by remember(layer, maxGrams) {
         mutableFloatStateOf(layer.grams.toFloat().coerceIn(1f, maxGrams.coerceAtLeast(1).toFloat()))
     }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = BrewColors.Paper.copy(alpha = 1f),
-        dragHandle = { SheetHandle() }
+    GlassSheet(
+        onDismissRequest = onDismiss
     ) {
         Column(
             Modifier
@@ -1064,15 +1048,10 @@ private fun LayerEditSheet(
             )
             Spacer(Modifier.height(8.dp))
             if (maxGrams > 1) {
-                Slider(
+                GlassSlider(
                     value = grams,
                     onValueChange = { grams = it },
-                    valueRange = 1f..maxGrams.toFloat(),
-                    colors = SliderDefaults.colors(
-                        thumbColor = BrewColors.Ink,
-                        activeTrackColor = BrewColors.Lime,
-                        inactiveTrackColor = BrewColors.LineSoft
-                    )
+                    valueRange = 1f..maxGrams.toFloat()
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("1g", style = MaterialTheme.typography.labelSmall, color = BrewColors.Muted)
@@ -1089,8 +1068,8 @@ private fun LayerEditSheet(
                 Surface(
                     onClick = onRemove,
                     shape = CircleShape,
-                    color = BrewColors.PaperSoft,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BrewColors.LineSoft)
+                    color = Color.Transparent,
+                    modifier = Modifier.height(52.dp).lens(CircleShape, control = true)
                 ) {
                     Row(
                         Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1109,18 +1088,6 @@ private fun LayerEditSheet(
             }
         }
     }
-}
-
-@Composable
-private fun SheetHandle() {
-    Box(
-        Modifier
-            .padding(top = 10.dp, bottom = 10.dp)
-            .width(38.dp)
-            .height(4.dp)
-            .clip(CircleShape)
-            .background(BrewColors.Line)
-    )
 }
 
 private fun suggestedName(layers: List<RecipeLayer>): String {
@@ -1147,40 +1114,27 @@ private fun CapacitySheet(draft: MakerDraft, editing: Boolean, dismiss: () -> Un
     var input by rememberSaveable { mutableStateOf(capacity.toString()) }
     val grams = input.toIntOrNull() ?: 0
     val valid = grams in cupRange && grams >= filled
-    ModalBottomSheet(onDismissRequest = dismiss, containerColor = BrewColors.Paper.copy(alpha = 1f), dragHandle = null,
+    GlassSheet(onDismissRequest = dismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        val backdrop = painterResource(if (BrewColors.isDark) R.drawable.mist_night else R.drawable.mist_day)
         Column(Modifier.fillMaxWidth()
-            .drawBehind { with(backdrop) { draw(size) } }
             .imePadding().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(34.dp, 4.dp).background(BrewColors.Muted.copy(alpha = .45f), CircleShape))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("杯型与容量", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 23.sp, color = BrewColors.Ink)
                 CircleIconButton(onClick = dismiss, description = "取消", size = 36.dp) { CloseIcon(Modifier.size(16.dp), BrewColors.Ink) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassStyle.entries.forEach { style ->
-                    val active = glass == style
-                    val shape = RoundedCornerShape(19.dp)
-                    Box(Modifier.weight(1f).lens(shape, if (active) BrewColors.LimeSoft else BrewColors.Card, true)
-                        .semantics { selected = active }
-                        .clickable { glass = style }) {
-                        Column(Modifier.padding(vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            CupDisplay(draft.layers, draft.stirred, Modifier.fillMaxWidth().height(80.dp),
-                                if (valid) grams else capacity, style)
-                            Text(style.title, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, color = BrewColors.Ink)
-                        }
-                        if (active) com.brewkin.beanbook.ui.components.CheckCircleIcon(
-                            Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp), BrewColors.LimeDeep, BrewColors.PaperSoft)
-                    }
+                    CupDisplay(draft.layers, draft.stirred,
+                        Modifier.weight(1f).height(84.dp).clickable { glass = style }.graphicsLayer(),
+                        if (valid) grams else capacity, style, preview = true)
                 }
             }
+            GlassSegments(GlassStyle.entries, glass, { it.title }) { glass = it }
             listOf(180,250,350,420,500,600).chunked(3).forEach { choices ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     choices.forEach { value ->
-                        Box(Modifier.weight(1f).height(43.dp).lens(CircleShape, if (value == grams) BrewColors.Ink else BrewColors.Card, true)
+                        Box(Modifier.weight(1f).height(43.dp).lens(CircleShape, if (value == grams) BrewColors.Ink else BrewColors.Card, true, control = true)
                             .clickable(enabled = value >= filled) { input = value.toString() }, contentAlignment = Alignment.Center) {
                             Text("$value g", fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                                 color = when { value < filled -> BrewColors.Muted.copy(alpha = .42f); value == grams -> BrewColors.PaperSoft; else -> BrewColors.Ink })
@@ -1188,7 +1142,7 @@ private fun CapacitySheet(draft: MakerDraft, editing: Boolean, dismiss: () -> Un
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().height(54.dp).frostPanel(17.dp).padding(horizontal = 17.dp),
+            Row(Modifier.fillMaxWidth().height(54.dp).background(BrewColors.Ink.copy(alpha = .055f), RoundedCornerShape(17.dp)).padding(horizontal = 17.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("自定义", fontSize = 15.sp, color = BrewColors.Ink)
                 BasicTextField(
@@ -1214,6 +1168,25 @@ private fun CapacitySheet(draft: MakerDraft, editing: Boolean, dismiss: () -> Un
                 else -> "杯中已有 ${filled}g，还可加 ${grams-filled}g。" + if (editing) "保存后仅更新此配方。" else "下次调配沿用此杯。"
             }, color = if (valid) BrewColors.InkSoft else BrewColors.LimeDeep, fontSize = 12.sp)
             PrimaryButton("确定", { if (valid) apply(grams, glass) }, Modifier.fillMaxWidth(), enabled = valid)
+        }
+    }
+}
+
+@Composable
+private fun BenchAction(
+    label: String, modifier: Modifier, primary: Boolean = false, leading: Symbol? = null, trailing: Symbol? = null,
+    enabled: Boolean = true, onClick: () -> Unit
+) {
+    val color = when { !enabled -> BrewColors.LineSoft; primary -> BrewColors.Ink; else -> BrewColors.Card }
+    val ink = when { !enabled -> BrewColors.Muted; primary -> BrewColors.PaperSoft; else -> BrewColors.Ink }
+    Box(modifier.height(48.dp).lens(CircleShape, color, raised = true, control = true)
+        .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (leading != null) AppSymbol(leading, Modifier.size(14.dp), ink)
+            Text(label, color = ink, fontSize = if (trailing != null) 13.sp else 14.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center)
+            if (trailing != null) AppSymbol(trailing, Modifier.size(10.dp), ink)
         }
     }
 }

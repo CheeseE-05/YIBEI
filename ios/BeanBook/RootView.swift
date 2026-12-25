@@ -12,7 +12,7 @@ enum AppTab: String, CaseIterable, Identifiable, Equatable {
         case .home: return "今天"
         case .beans: return "豆仓"
         case .maker: return "调一杯"
-        case .menu: return "配方"
+        case .menu: return "菜单"
         case .stats: return "统计"
         }
     }
@@ -36,6 +36,7 @@ enum Route: Hashable {
     case recipe(String)
     case promoCard(String)
     case settings
+    case history(Bool), beanStatus, manage, newMenu
 }
 
 extension AppTab {
@@ -120,46 +121,27 @@ enum DebugEditFlow {
     }
 }
 
-enum CupShortcut: String { case capacity, beans, ingredient }
-
-private enum DockAction: CaseIterable, Hashable {
-    case capacity, beans, ingredient, newBean, settings, recipe, card, stats, shelf, menu
-    var title: String {
-        switch self {
-        case .capacity: return "杯型与容量"
-        case .beans: return "选择咖啡豆"
-        case .ingredient: return "自定义原料"
-        case .newBean: return "添加咖啡豆"
-        case .settings: return "设置与数据"
-        case .recipe: return "查看最近一杯"
-        case .card: return "为最近一杯制作随杯卡"
-        case .stats: return "冲煮统计"
-        case .shelf: return "查看豆仓"
-        case .menu: return "配方日记"
-        }
-    }
+private enum DockAction: String, Hashable {
+    case coffeeLog = "查看咖啡记录", beanLog = "查看豆子记录", newBean = "新增豆子"
+    case beanStatus = "切换豆子状态", newMenu = "新增菜单", manage = "管理菜单", settings = "设置"
+    var title: String { rawValue }
     var symbol: String {
         switch self {
-        case .capacity: return "slider.horizontal.3"
-        case .beans: return "leaf"
-        case .ingredient: return "drop"
-        case .newBean: return "plus"
+        case .coffeeLog: return "calendar"
+        case .beanLog: return "leaf"
+        case .newBean, .newMenu: return "plus"
         case .settings: return "gearshape"
-        case .recipe: return "clock"
-        case .card: return "rectangle.on.rectangle"
-        case .stats: return "chart.bar"
-        case .shelf: return "shippingbox"
-        case .menu: return "book"
+        case .beanStatus: return "arrow.triangle.2.circlepath"
+        case .manage: return "list.bullet"
         }
     }
-
-    static func entries(for page: AppTab, hasRecipes: Bool) -> [DockAction] {
+    static func entries(for page: AppTab) -> [DockAction] {
         switch page {
-        case .maker: return [.capacity, .beans, .ingredient]
-        case .beans: return [.newBean, .beans, .shelf]
-        case .home: return [.newBean, .stats, .settings]
-        case .menu: return hasRecipes ? [.recipe, .card, .settings] : [.capacity, .menu, .settings]
-        case .stats: return [.shelf, .menu, .settings]
+        case .home: return [.coffeeLog, .beanLog]
+        case .beans: return [.newBean, .beanStatus]
+        case .menu: return [.newMenu, .manage]
+        case .stats: return [.settings]
+        case .maker: return []
         }
     }
 }
@@ -168,7 +150,6 @@ private enum DockAction: CaseIterable, Hashable {
 private struct BrowseBar: UIViewRepresentable {
     static let pages: [AppTab] = [.home, .beans, .menu, .stats]
     @Binding var tab: AppTab
-    let hasRecipes: Bool
     let perform: (DockAction) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -194,11 +175,10 @@ private struct BrowseBar: UIViewRepresentable {
 
     func updateUIView(_ bar: UITabBar, context: Context) {
         let coordinator = context.coordinator
-        let refresh = coordinator.parent.hasRecipes != hasRecipes
         coordinator.parent = self
-        for item in bar.items ?? [] where refresh || item.accessibilityCustomActions == nil {
+        for item in bar.items ?? [] where item.accessibilityCustomActions == nil {
             let page = Self.pages[item.tag]
-            item.accessibilityCustomActions = DockAction.entries(for: page, hasRecipes: hasRecipes).map { action in
+            item.accessibilityCustomActions = DockAction.entries(for: page).map { action in
                 UIAccessibilityCustomAction(name: action.title) { [weak coordinator] _ in
                     coordinator?.parent.perform(action)
                     return true
@@ -228,7 +208,7 @@ private struct BrowseBar: UIViewRepresentable {
             let fallback = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft ? items.count - 1 - visual : visual
             let index = items.firstIndex { $0.accessibilityFrame.contains(screenPoint) } ?? fallback
             guard BrowseBar.pages.indices.contains(index) else { return nil }
-            let actions = DockAction.entries(for: BrowseBar.pages[index], hasRecipes: parent.hasRecipes)
+            let actions = DockAction.entries(for: BrowseBar.pages[index])
             return UIContextMenuConfiguration(identifier: NSNumber(value: index), previewProvider: nil) { [weak self] _ in
                 UIMenu(children: actions.map { action in
                     UIAction(title: action.title, image: UIImage(systemName: action.symbol)) { [weak self] _ in
@@ -240,9 +220,8 @@ private struct BrowseBar: UIViewRepresentable {
     }
 }
 
-private struct CupMenuButton: UIViewRepresentable {
+private struct CupButton: UIViewRepresentable {
     @Binding var tab: AppTab
-    let perform: (DockAction) -> Void
 
     func makeUIView(context: Context) -> UIButton {
         var config: UIButton.Configuration
@@ -257,13 +236,8 @@ private struct CupMenuButton: UIViewRepresentable {
         let source = UIImage(named: "dock_maker")?.preparingThumbnail(of: CGSize(width: 102, height: 102))
         config.image = source?.cgImage.map { UIImage(cgImage: $0, scale: 3, orientation: .up).withRenderingMode(.alwaysTemplate) }
         let button = UIButton(configuration: config, primaryAction: UIAction { _ in tab = .maker })
-        button.showsMenuAsPrimaryAction = false
-        button.menu = UIMenu(children: DockAction.entries(for: .maker, hasRecipes: false).map { action in
-            UIAction(title: action.title, image: UIImage(systemName: action.symbol)) { _ in perform(action) }
-        })
         button.accessibilityLabel = AppTab.maker.label
         button.accessibilityIdentifier = "dock.maker"
-        button.accessibilityHint = "长按展开快捷操作"
         return button
     }
 
@@ -277,11 +251,10 @@ private struct CupMenuButton: UIViewRepresentable {
 
 private struct CoffeeDock: View {
     @Binding var tab: AppTab
-    let hasRecipes: Bool
     let perform: (DockAction) -> Void
 
     var body: some View {
-        let bar = BrowseBar(tab: $tab, hasRecipes: hasRecipes, perform: perform)
+        let bar = BrowseBar(tab: $tab, perform: perform)
         HStack(spacing: 10) {
             if #available(iOS 26.0, *) {
                 // The floating system bar already includes its own margins.
@@ -289,7 +262,7 @@ private struct CoffeeDock: View {
             } else {
                 bar.frame(height: 52).clipShape(Capsule())
             }
-            CupMenuButton(tab: $tab, perform: perform).frame(width: 62, height: 62)
+            CupButton(tab: $tab).frame(width: 62, height: 62)
         }
         .frame(maxWidth: 470).padding(.horizontal, 18)
     }
@@ -304,7 +277,6 @@ struct RootView: View {
     @State private var tab: AppTab = AppTab.launchArgumentSelection ?? .home
     /// 每个 Tab 各自维护自己的导航栈，切换 Tab 时保留各自页面状态。
     @State private var paths: [AppTab: [Route]] = [:]
-    @State private var cupShortcut: CupShortcut?
     @State private var didOpenLaunchRoute = false
     @State private var autoCycleTask: Task<Void, Never>?
     /// 从哪个 Tab 的配方详情进入「编辑配方」；保存 / 取消编辑后回到那里。
@@ -313,6 +285,9 @@ struct RootView: View {
     /// 取消编辑后需要把这杯详情推回去，恢复编辑前的页面状态。
     @State private var editingReturnRecipeID: String?
     @State private var didStartDebugEditFlow = false
+    @State private var freshRecord: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var cupFlight
 
     var body: some View {
         tabViewContent
@@ -329,7 +304,8 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) {
             if paths[tab, default: []].isEmpty {
-                CoffeeDock(tab: $tab, hasRecipes: !store.recentRecipes.isEmpty, perform: quickAction)
+                CoffeeDock(tab: $tab, perform: quickAction)
+                    .transition(reduceMotion ? .opacity : .offset(y: 25).combined(with: .opacity))
             }
         }
         .tint(C.ink)
@@ -362,9 +338,10 @@ struct RootView: View {
     ) -> some View {
         NavigationStack(path: path) {
             content()
+                .pageArrival(active: self.tab == tab)
                 .navigationDestination(for: Route.self) { route in
                     destination(route, in: tab)
-                        .toolbar(.hidden, for: .tabBar)
+                        .toolbar(.hidden, for: .navigationBar, .tabBar)
                 }
                 .toolbar(.hidden, for: .navigationBar, .tabBar)
         }
@@ -380,6 +357,7 @@ struct RootView: View {
             onOpenRecipe: { push(.recipe($0), in: .home) },
             onSeeBeans: { switchTab(.beans) },
             onSeeMenu: { switchTab(.menu) },
+            onHistory: { quickAction(.coffeeLog) },
             onAddBean: { push(.newBean, in: .home) },
             onMake: { switchTab(.maker) },
             onStats: { switchTab(.stats) }
@@ -395,23 +373,41 @@ struct RootView: View {
 
     private func quickAction(_ action: DockAction) {
         switch action {
-        case .capacity, .beans, .ingredient:
-            cupShortcut = action == .capacity ? .capacity : action == .beans ? .beans : .ingredient
-            switchTab(.maker)
+        case .coffeeLog: push(.history(false), in: tab)
+        case .beanLog: push(.history(true), in: tab)
         case .newBean: push(.newBean, in: tab)
+        case .beanStatus: push(.beanStatus, in: tab)
         case .settings: push(.settings, in: tab)
-        case .recipe, .card:
-            if let id = store.recentRecipes.first?.id { push(action == .recipe ? .recipe(id) : .promoCard(id), in: tab) }
-        case .shelf: switchTab(.beans)
-        case .menu: switchTab(.menu)
-        case .stats: switchTab(.stats)
+        case .newMenu:
+            store.startCup(.menu)
+            push(.newMenu, in: tab)
+        case .manage: push(.manage, in: tab)
         }
     }
 
-    private var makerRoot: some View {
-        MakerView(
-            shortcut: $cupShortcut,
-            onOpenRecipe: { push(.recipe($0), in: .maker) },
+    private func make(_ recipe: Recipe?) {
+        let bean = store.draft.mode == .choose && tab == .maker ? store.bean(store.draft.beanId) : nil
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.47, bounce: 0.11)) {
+            store.startCup(recipe == nil ? .both : .brew, from: recipe, bean: bean)
+        }
+        paths[.maker] = []
+        switchTab(.maker)
+    }
+
+    @ViewBuilder private var makerRoot: some View {
+        if store.draft.mode == .choose || store.draft.mode == .menu {
+            MenuView(choosing: true, flight: cupFlight,
+                     onOpenRecipe: { if let recipe = store.recipe($0) { make(recipe) } },
+                     onOpenPromoCard: { _ in }, onAdd: { make(nil) }, onManage: {}, onBrew: make)
+                .transition(reduceMotion ? .opacity : .scale(scale: 0.94).combined(with: .opacity))
+        } else {
+            MakerView(
+                flight: cupFlight, onOpenRecipe: { id in
+                    freshRecord = reduceMotion ? nil : id
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = !reduceMotion
+                    withTransaction(transaction) { push(.recipe(id), in: .maker) }
+                },
             onEditSaved: { id in
                 let target = editingReturnTab ?? .menu
                 editingReturnTab = nil
@@ -433,16 +429,14 @@ struct RootView: View {
                 }
                 switchTab(target)
             }
-        )
+            ).transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 18)))
+        }
     }
 
     private var menuRoot: some View {
-        MenuView(
-            onOpenSettings: { push(.settings, in: .menu) },
-            onOpenRecipe: { push(.recipe($0), in: .menu) },
-            onOpenPromoCard: { push(.promoCard($0), in: .menu) },
-            onMake: { switchTab(.maker) }
-        )
+        MenuView(onOpenRecipe: { push(.recipe($0), in: .menu) },
+                 onOpenPromoCard: { push(.promoCard($0), in: .menu) },
+                 onAdd: { quickAction(.newMenu) }, onManage: { quickAction(.manage) }, onBrew: make)
     }
 
     private var statsRoot: some View {
@@ -464,7 +458,8 @@ struct RootView: View {
                     bean: bean,
                     onEdit: { push(.editBean(id), in: owner) },
                     onMake: {
-                        store.draft.beanId = id
+                        store.startCup(.choose, bean: bean)
+                        paths[.maker] = []
                         switchTab(.maker)
                     },
                     onOpenRecipe: { push(.recipe($0), in: owner) }
@@ -484,6 +479,8 @@ struct RootView: View {
             if let recipe = store.recipe(id) {
                 RecipeDetailView(
                     initialRecipe: recipe,
+                    presenting: owner == .maker && freshRecord == id,
+                    endPresentation: { if freshRecord == id { freshRecord = nil } },
                     onRepeat: {
                         store.loadRecipeIntoDraft(recipe)
                         editingReturnTab = nil
@@ -525,6 +522,21 @@ struct RootView: View {
             } else {
                 MissingView()
             }
+        case .history(let beans):
+            HistoryView(beans: beans) { push(.recipe($0), in: owner) }
+        case .beanStatus: BeanStatusList()
+        case .newMenu:
+            MakerView(onOpenRecipe: { id in
+                if paths[owner]?.last == .newMenu { paths[owner]?.removeLast() }
+                push(.recipe(id), in: owner)
+            }, onEditSaved: { _ in }, onEditCancelled: { paths[owner]?.removeLast() })
+        case .manage:
+            ManageMenu { recipe in
+                store.beginEditingRecipe(recipe)
+                editingReturnTab = owner
+                paths[.maker] = []
+                switchTab(.maker)
+            }
         case .settings:
             SettingsView()
         }
@@ -546,6 +558,10 @@ struct RootView: View {
         didOpenLaunchRoute = true
         guard let value = Route.launchArgumentValue else { return }
         switch value {
+        case "history": push(.history(false), in: tab)
+        case "beanlog": push(.history(true), in: tab)
+        case "manage": push(.manage, in: tab)
+        case "status": push(.beanStatus, in: tab)
         case "bean":
             if let id = store.recentBeans.first?.id {
                 push(.bean(id), in: tab)

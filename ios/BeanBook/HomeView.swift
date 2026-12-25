@@ -8,6 +8,7 @@ struct HomeView: View {
     let onOpenRecipe: (String) -> Void
     let onSeeBeans: () -> Void
     let onSeeMenu: () -> Void
+    let onHistory: () -> Void
     let onAddBean: () -> Void
     let onMake: () -> Void
     let onStats: () -> Void
@@ -43,8 +44,8 @@ struct HomeView: View {
                     Spacer()
                     RoundIconButton(systemName: "plus", accessibilityLabel: "添加豆子", action: onAddBean)
                     RoundIconButton(systemName: "chart.bar.fill", accessibilityLabel: "查看统计", action: onStats)
-                }
-                week
+                }.floatIn(0, lift: 12)
+                week.floatIn(1, lift: 17)
                 Button(action: onMake) {
                     ZStack(alignment: .bottom) {
                         Image(decorative: "crema").resizable().scaledToFit().frame(height: 274).padding(.bottom, 7)
@@ -53,19 +54,19 @@ struct HomeView: View {
                             Image(systemName: "arrow.up.right").font(.system(size: 14, weight: .bold))
                         }.padding(.horizontal, 25).frame(height: 49).actionCapsule()
                     }.frame(maxWidth: .infinity).contentShape(Rectangle())
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).floatIn(2, lift: 34)
                 HStack(spacing: 12) {
                     widget("豆仓", formatGrams(store.data.totalRemaining), "共 \(store.data.beans.count) 支", onSeeBeans, true)
-                    widget("配方", "\(store.data.recipes.count) 杯", average == 0 ? "暂无评分" : String(format:"均分 %.1f", average), onSeeMenu, false)
+                    widget("菜单", "\(store.data.menu.count) 款", average == 0 ? "暂无评分" : String(format:"均分 %.1f", average), onSeeMenu, false)
                 }
-                heading("最近调过", action: onSeeMenu)
+                heading("最近调过", action: onHistory).floatIn(5)
                 if store.recentRecipes.isEmpty {
-                    EmptyState(title: "还没有配方", message: "按住原料，调出第一杯咖啡。", actionTitle: "去调一杯", action: onMake)
+                    EmptyState(title: "还没有制作记录", message: "从菜单选一杯，或从自由创作开始。", actionTitle: "去调一杯", action: onMake)
                 }
-                ForEach(Array(store.recentRecipes.prefix(3))) { recipe in
+                ForEach(Array(store.recentRecipes.prefix(3).enumerated()), id: \.element.id) { index, recipe in
                     Button { onOpenRecipe(recipe.id) } label: {
                         HStack(spacing: 14) {
-                            MiniCupView(layers: recipe.layers, mixed: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass).frame(width: 50, height: 60)
+                            MiniCupView(layers: recipe.layers, mixed: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass, art: recipe.latteArt).frame(width: 50, height: 60)
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(recipe.name).font(.display(16))
                                 Text("\(recipe.beanName)  ·  \(recipe.totalGrams)g  ·  \(recipe.layers.count) 层").font(.system(size: 12)).foregroundStyle(C.muted)
@@ -77,7 +78,7 @@ struct HomeView: View {
                                 BeanRating(rating: recipe.rating, size: 11)
                             }
                         }.contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(.plain).floatIn(index + 5)
                 }
                 heading("最近在用", action: onSeeBeans)
                 ForEach(Array(store.recentBeans.prefix(5))) { bean in
@@ -137,10 +138,10 @@ struct HomeView: View {
             .overlay(alignment: .bottomTrailing) {
                 if beans { Image(decorative: "beans_2").resizable().scaledToFit().frame(width: 60, height: 78).padding(6) }
                 else if let latest {
-                    MiniCupView(layers: latest.layers, mixed: latest.stirred, capacity: latest.resolvedCapacity, glass: latest.glass).frame(width: 52, height: 70).rotationEffect(.degrees(9)).padding(9)
+                    MiniCupView(layers: latest.layers, mixed: latest.stirred, capacity: latest.resolvedCapacity, glass: latest.glass, art: latest.latteArt).frame(width: 52, height: 70).rotationEffect(.degrees(9)).padding(9)
                 }
             }.frostPanel(25, color: beans ? C.peach : C.sky)
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).floatIn(beans ? 3 : 4, from: beans ? -1 : 1)
     }
 }
 

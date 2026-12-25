@@ -114,38 +114,12 @@ enum IngredientKind: String, Codable, CaseIterable, Identifiable, Hashable {
     }
 }
 
-enum BeanStatus: Equatable {
-    case resting, peak, stable, fading, frozen
-
-    var label: String {
-        switch self {
-        case .resting: return "养豆中"
-        case .peak: return "最佳赏味期"
-        case .stable: return "风味稳定"
-        case .fading: return "风味衰退期"
-        case .frozen: return "冷冻中"
-        }
-    }
-
-    var bgHex: String {
-        switch self {
-        case .resting: return "F3E8BE"
-        case .peak: return "E7F0C7"
-        case .stable: return "DDE9EE"
-        case .fading: return "F0DED7"
-        case .frozen: return "DCE7F2"
-        }
-    }
-
-    var inkHex: String {
-        switch self {
-        case .resting: return "6E5B22"
-        case .peak: return "536A1A"
-        case .stable: return "3E5E6A"
-        case .fading: return "7A4A37"
-        case .frozen: return "3D5873"
-        }
-    }
+enum BeanStatus: String, CaseIterable, Identifiable {
+    case resting = "RESTING", active = "ACTIVE", frozen = "FROZEN"
+    var id: String { rawValue }
+    var label: String { self == .resting ? "养豆中" : self == .active ? "冲煮中" : "冷冻中" }
+    var bgHex: String { self == .resting ? "F3E8BE" : self == .active ? "E7F0C7" : "DCE7F2" }
+    var inkHex: String { self == .resting ? "6E5B22" : self == .active ? "536A1A" : "3D5873" }
 }
 
 struct Bean: Identifiable, Codable, Hashable {
@@ -166,6 +140,11 @@ struct Bean: Identifiable, Codable, Hashable {
     var note: String
     var createdAt: Int64
     var lastUsedAt: Int64
+    var phase: String?
+    var frozenAt: Int64?
+    var thawedAt: Int64?
+    var pausedDays: Int?
+    var packGrams: Int?
 
     static func empty() -> Bean {
         let now = nowMillis()
@@ -196,30 +175,50 @@ struct Bean: Identifiable, Codable, Hashable {
         return min(max(remainingGrams / totalGrams, 0), 1)
     }
 
-    var ageDays: Int {
-        let calendar = Calendar.current
-        let from = calendar.startOfDay(for: Date(timeIntervalSince1970: Double(roastDate) / 1000))
-        let to = calendar.startOfDay(for: Date())
-        return max(calendar.dateComponents([.day], from: from, to: to).day ?? 0, 0)
+    private func days(_ start: Int64, _ end: Int64) -> Int {
+        let cal = Calendar.current
+        return max(0, cal.dateComponents([.day], from: cal.startOfDay(for: start.date),
+                                          to: cal.startOfDay(for: end.date)).day ?? 0)
     }
-
+    var freezeStart: Int64 { max(roastDate, frozenAt ?? createdAt) }
+    var bagSize: Int { min(999, max(1, packGrams ?? 18)) }
+    var ageDays: Int {
+        let end = status == .frozen ? min(nowMillis(), freezeStart) : nowMillis()
+        return max(0, days(roastDate, end) - (pausedDays ?? 0))
+    }
     var status: BeanStatus {
         if storage == .freezer { return .frozen }
-        let days = ageDays
-        if days < 4 { return .resting }
-        if days <= 30 { return .peak }
-        if days <= 45 { return .stable }
-        return .fading
+        if let phase { return phase == "ACTIVE" ? .active : .resting }
+        return lastUsedAt > 0 || openedAt > roastDate ? .active : .resting
     }
-
-    var peakHint: String {
-        switch status {
-        case .resting: return "再养 \(max(4 - ageDays, 1)) 天"
-        case .peak: return "第 \(ageDays) 天 · 正好喝"
-        case .stable: return "第 \(ageDays) 天 · 尽快喝完"
-        case .fading: return "已开 \(ageDays) 天"
-        case .frozen: return "冷冻保存"
+    func withStatus(_ next: BeanStatus, date: Int64, grams: Int, place: Storage? = nil) -> Bean {
+        var bean = self
+        let thawing = status == .frozen && next != .frozen
+        let since = max(date, roastDate, thawedAt ?? 0, thawing ? freezeStart : 0)
+        if thawing {
+            bean.pausedDays = (pausedDays ?? 0) + days(freezeStart, since)
+            bean.thawedAt = since
         }
+        let normal = place ?? storage
+        bean.storage = next == .frozen ? .freezer : (normal == .freezer ? .room : normal)
+        bean.phase = next.rawValue
+        bean.frozenAt = next == .frozen ? since : nil
+        if next == .active { bean.openedAt = since }
+        bean.packGrams = min(999, max(1, grams))
+        return bean
+    }
+    func stockCost(_ grams: Int) -> Double {
+        guard grams > 0 else { return 0 }
+        guard status == .frozen, Double(grams) <= remainingGrams else { return Double(grams) }
+        return min(remainingGrams, ceil(Double(grams) / Double(bagSize)) * Double(bagSize))
+    }
+    var packSummary: String {
+        let n = Int(remainingGrams / Double(bagSize))
+        let tail = remainingGrams - Double(n * bagSize)
+        return "\(n) 袋 × \(bagSize) g" + (tail > 0.0001 ? " · 尾袋 \(formatGrams(tail))" : "")
+    }
+    var ageHint: String {
+        "烘焙后 \(ageDays) 天" + (status == .frozen ? " · 已暂停" : status == .active ? " · 已开袋" : "")
     }
 }
 
@@ -251,6 +250,9 @@ struct Recipe: Identifiable, Codable, Hashable {
     var promoCard: PromoCardConfig? = nil
     var cupCapacity: Int? = nil
     var glassStyle: String? = nil
+    var stockGrams: Double?
+    var frozenPack: Int?
+    var latteArt: String?
     var glass: GlassStyle { GlassStyle(rawValue: glassStyle ?? "") ?? .tulip }
     var resolvedCapacity: Int {
         max(totalGrams, cupCapacity.flatMap { cupRange.contains($0) ? $0 : nil } ?? CUP_CAPACITY)
@@ -293,6 +295,30 @@ struct AppData: Codable {
     var schemaVersion: Int = 1
     var beans: [Bean] = []
     var recipes: [Recipe] = []
+    private(set) var menuItems: [Recipe]? = nil
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion, beans, recipes, customIngredients
+        case menuItems = "menu"
+    }
+    var menu: [Recipe] {
+        get { menuItems ?? [] }
+        set { menuItems = newValue }
+    }
+    func migrated() -> AppData {
+        guard menuItems == nil else { return self }
+        var copy = self
+        copy.schemaVersion = 2
+        copy.menu = recipes.sorted { $0.createdAt > $1.createdAt }.map { source in
+            var item = source
+            item.id = "menu-" + source.id
+            return item
+        }
+        return copy
+    }
+    mutating func replace(_ value: Recipe) {
+        if let i = recipes.firstIndex(where: { $0.id == value.id }) { recipes[i] = value }
+        else if let i = menu.firstIndex(where: { $0.id == value.id }) { menuItems?[i] = value }
+    }
     var customIngredients: [CustomIngredient] = []
 
     var totalRemaining: Double { beans.reduce(0) { $0 + $1.remainingGrams } }
@@ -303,11 +329,19 @@ struct AppData: Codable {
     }
 
     func recipe(_ id: String) -> Recipe? {
-        recipes.first { $0.id == id }
+        recipes.first { $0.id == id } ?? menu.first { $0.id == id }
     }
 }
 
+enum BrewMode { case choose, menu, brew, both, edit }
+
 struct MakerDraft {
+    var mode: BrewMode = .choose
+    var source: Recipe?
+    var dose = 15
+    var latteArt: String?
+    var canDraw: Bool { glass == .latte && layers.contains { $0.kind == .foam } }
+    var artwork: String? { canDraw ? latteArt : nil }
     var layers: [RecipeLayer] = []
     var beanId: String?
     var stirred: Bool = false

@@ -1,6 +1,7 @@
 # Local toolchain and downloaded test material
 tools/*
 !tools/model-tests/
+!tools/measure-scroll.py
 !tools/package-github.sh
 !tools/package-release.sh
 reference/

@@ -2,10 +2,15 @@ import Foundation
 import SwiftUI
 
 struct MakerView: View {
+    @Namespace private var sheetMotion
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
 
-    @Binding var shortcut: CupShortcut?
+    @State private var artOpen = false
+    @State private var doseOpen = false
+    @State private var doseText = ""
+    var flight: Namespace.ID? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onOpenRecipe: (String) -> Void
     let onEditSaved: (String) -> Void
     let onEditCancelled: () -> Void
@@ -13,47 +18,69 @@ struct MakerView: View {
     @State private var showBeanPicker = false
     @State private var showCustom = false
     @State private var showSave = false
+    @State private var savedCup: String?
     @State private var showClear = false
     @State private var showCapacity = false
     @State private var editingLayer: LayerIndex?
     @State private var pourTimer: Timer?
     @State private var pouringID: String?
+    @State private var departingCup: MakerDraft?
 
-    private var selectedBean: Bean? { store.bean(store.draft.beanId) }
-    private var isEditingRecipe: Bool { store.isEditingRecipe }
+    // Keep the outgoing view independent of the next tab's empty draft.
+    private var displayedCup: MakerDraft { departingCup ?? store.draft }
+    private var selectedBean: Bean? { store.bean(displayedCup.beanId) }
+    private var isEditingRecipe: Bool { displayedCup.mode == .edit }
+
+    private func leaveWorkbench() {
+        guard departingCup == nil else { return }
+        stopPouring()
+        if store.draft.mode == .menu || store.draft.mode == .edit {
+            departingCup = store.draft
+            onEditCancelled()
+            store.cancelEditingRecipe()
+        } else {
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.36, bounce: 0.06)) {
+                store.startCup(.choose)
+            }
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            topBar
-            if isEditingRecipe { editingBanner }
+            topBar.floatIn(0, lift: 12)
             GeometryReader { space in
                 let compact = space.size.height < 510
                 VStack(spacing: compact ? 5 : 10) {
                     bench
-                    layerStrip
-                    beanRow
-                    ingredientTray
+                    layerStrip.floatIn(2)
+                    beanRow.floatIn(3)
+                    ingredientTray.floatIn(4, lift: 37)
                 }.frame(width: space.size.width, height: space.size.height)
             }
         }
-        .padding(.bottom, 79)
+        .padding(.bottom, displayedCup.mode == .menu ? 10 : 79)
         .background(PaperBackground())
-        .onChange(of: shortcut, initial: true) { _, value in
-            guard let value else { return }
-            stopPouring()
-            switch value {
-            case .capacity: showCapacity = true
-            case .beans: showBeanPicker = true
-            case .ingredient: showCustom = true
+        .alert("每杯用豆量 · g", isPresented: $doseOpen) {
+            TextField("克数", text: $doseText).keyboardType(.numberPad)
+            Button("取消", role: .cancel) {}
+            Button("确定") { if let n = Int(doseText) { store.draft.dose = n } }
+                .disabled(!(1...999).contains(Int(doseText) ?? 0))
+        } message: {
+            if let bean = selectedBean {
+                Text(bean.status == .frozen ? "每袋 \(bean.bagSize) g，制作时按整袋扣库。" : "可填写 1 至 999 克。")
             }
-            shortcut = nil
+        }
+        .sheet(isPresented: $artOpen) {
+            LatteStudio(initial: store.draft.artwork, original: store.draft.source?.latteArt,
+                        canRestore: store.draft.source != nil) { store.draft.latteArt = $0 }
+                .brewSheet(.fraction(0.86)).sheetZoom("art", in: sheetMotion)
         }
         .onDisappear { stopPouring() }
         .sheet(isPresented: $showCapacity) {
             CapacitySheet(draft: store.draft, editing: isEditingRecipe) { grams, glass in
                 store.setCup(grams, glass: glass)
                 showCapacity = false
-            }.presentationDetents([.height(528), .large]).presentationDragIndicator(.visible)
+            }.brewSheet(.height(528)).sheetZoom("cup", in: sheetMotion)
         }
         .sheet(isPresented: $showBeanPicker) {
             BeanPickerSheet(selected: store.draft.beanId) { id in
@@ -61,16 +88,21 @@ struct MakerView: View {
                 showBeanPicker = false
             }
             .environmentObject(store)
-            .presentationDetents([.medium, .large])
+            .brewSheet(.medium).sheetZoom("bean", in: sheetMotion)
         }
         .sheet(isPresented: $showCustom) {
             CustomIngredientSheet()
                 .environmentObject(store)
-                .presentationDetents([.large])
+                .brewSheet(.fraction(0.76)).sheetZoom("custom", in: sheetMotion)
         }
-        .sheet(isPresented: $showSave) {
+        .sheet(isPresented: $showSave, onDismiss: {
+            guard let id = savedCup else { return }
+            savedCup = nil
+            store.startCup(.choose)
+            onOpenRecipe(id)
+        }) {
             SaveCupSheet(
-                editingRecipe: store.editingRecipe,
+                editingRecipe: store.editingRecipe, source: store.draft.source, dose: store.draft.dose,
                 suggestedName: store.suggestedRecipeName(),
                 initialBeanId: store.draft.beanId,
                 totalGrams: store.draft.totalGrams,
@@ -80,12 +112,14 @@ struct MakerView: View {
                 if wasEditing {
                     store.editingRecipeID = nil
                     onEditSaved(id)
+                } else if store.draft.mode == .brew || store.draft.mode == .both {
+                    savedCup = id
                 } else {
                     onOpenRecipe(id)
                 }
             }
             .environmentObject(store)
-            .presentationDetents([.large])
+            .brewSheet(.fraction(0.83)).sheetZoom("save", in: sheetMotion)
         }
         .sheet(item: $editingLayer) { item in
             let index = item.id
@@ -101,7 +135,7 @@ struct MakerView: View {
                     store.removeLayer(index: index)
                     editingLayer = nil
                 }
-                .presentationDetents([.medium])
+                .brewSheet(.medium).sheetZoom("layer-\(index)", in: sheetMotion)
             }
         }
         .alert("倒掉这一杯？", isPresented: $showClear) {
@@ -115,7 +149,11 @@ struct MakerView: View {
             )
         }
         .toolbar(.hidden, for: .navigationBar)
-        .onAppear { runDebugEditActionsIfNeeded() }
+        .task { await CupPreviews.prepare() }
+        .onAppear {
+            departingCup = nil
+            runDebugEditActionsIfNeeded()
+        }
     }
 
     /// 截图脚本用：编辑态下自动打开「保存修改」弹窗或自动点「取消编辑」，
@@ -140,100 +178,73 @@ struct MakerView: View {
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 guard store.editingRecipeID != nil else { return }
-                store.cancelEditingRecipe()
-                onEditCancelled()
+                leaveWorkbench()
             }
         }
         #endif
     }
 
     private var topBar: some View {
-        HStack {
-            Text("调一杯").font(.display(30)).foregroundStyle(C.ink).lineLimit(1).minimumScaleFactor(0.72)
-            Spacer()
-            Button {
-                stopPouring()
-                showCapacity = true
-            } label: {
-                HStack(spacing: 5) {
-                    Text("\(store.draft.glass.title) \(String(store.draft.capacity))g").font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.78)
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
-                }.foregroundStyle(C.ink).padding(.horizontal, 12).frame(height: 40)
-                    .liquidGlassSurface(in: Capsule(), interactive: true)
-            }.buttonStyle(.plain).accessibilityHint("选择杯型与容量")
-            Button {
-                if !store.draft.layers.isEmpty { showSave = true }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
-                    Text(isEditingRecipe ? "保存修改" : "保存")
-                        .font(.system(size: 12, weight: .medium))
-                }
-                .padding(.horizontal, 15)
-                .frame(height: 40)
-                .actionCapsule(active: !store.draft.layers.isEmpty)
-            }
-            .buttonStyle(.plain)
-            .disabled(store.draft.layers.isEmpty)
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 8)
-        .padding(.bottom, 6)
-    }
-
-    /// 编辑态提示条：显示正在修改哪一杯，并提供「取消编辑」。
-    private var editingBanner: some View {
-        HStack(spacing: 10) {
-            ZStack {
-                Circle().fill(C.lime).frame(width: 30, height: 30)
-                Image(systemName: "pencil")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(C.ink)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("正在修改配方 · \(store.editingRecipe?.name ?? "已删除的配方")")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(C.ink)
-                    .lineLimit(1)
-                Text("保存后更新原配方，不会新增一杯")
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(C.forest)
-            }
-            Spacer(minLength: 6)
-            Button {
-                store.cancelEditingRecipe()
-                onEditCancelled()
-            } label: {
-                Text("取消编辑")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(C.ink)
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
-                    .liquidGlassSurface(in: Capsule(), interactive: true)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("取消编辑，保留原配方")
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frostPanel(21, color: C.limeSoft)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 8)
+        let draft = displayedCup
+        let adding = draft.mode == .menu
+        let editing = isEditingRecipe
+        let ready = !draft.layers.isEmpty
+        let note = adding ? "仅存配方，不扣库存" :
+            draft.mode == .both ? "记录并加入菜单" : (draft.source?.name ?? "")
+        return VStack(spacing: 14) {
+            HStack(spacing: 14) {
+                Text(adding ? "新增菜单" : editing ? "编辑配方" : "调一杯")
+                    .font(.display(26)).layoutPriority(1)
+                Spacer(minLength: 0)
+                Text(note).font(.system(size: 13)).foregroundStyle(C.inkSoft).truncationMode(.middle)
+            }.lineLimit(1)
+            GeometryReader { geo in
+                let edge = (geo.size.width - 24) / 3.65
+                HStack(spacing: 12) {
+                    Button(action: leaveWorkbench) {
+                        Text(adding || editing ? "取消" : "重选").frame(width: edge, height: 48).glassButton()
+                    }
+                    Button {
+                        stopPouring()
+                        showCapacity = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text("\(draft.glass.title) \(String(draft.capacity))g").font(.system(size: 13, weight: .medium))
+                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                        }.frame(maxWidth: .infinity).frame(height: 48).glassButton()
+                    }.sheetAnchor("cup", in: sheetMotion).accessibilityHint("选择杯型与容量")
+                    Button { stopPouring(); showSave = true } label: {
+                        Text(adding || editing ? "保存" : "记录").frame(width: edge, height: 48).actionCapsule(active: ready)
+                    }.sheetAnchor("save", in: sheetMotion).disabled(!ready)
+                }.buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+            }.frame(height: 48)
+        }.padding(.horizontal, 20).padding(.vertical, 12).foregroundStyle(C.ink)
     }
 
     private var beanRow: some View {
-        Button { showBeanPicker = true } label: {
-            HStack(spacing: 10) {
-                if let bean = selectedBean {
-                    BeanArtwork(bean: bean, showStatus: false, corner: 5, bare: true).frame(width: 34,height: 40)
-                } else { Image(decorative: "beans_2").resizable().scaledToFit().frame(width: 34,height: 40) }
-                Text(selectedBean?.name ?? "选择咖啡豆").font(.system(size: 15, weight: .medium)).lineLimit(1)
-                Spacer(minLength: 4)
-                if let bean = selectedBean { Text("余 \(formatGrams(bean.remainingGrams))").font(.mono(12)).foregroundStyle(C.muted) }
-                Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold))
-            }.foregroundStyle(C.ink).padding(.horizontal, 14).frame(height: 48)
-            .liquidGlassSurface(in: Capsule(), interactive: true)
-        }.buttonStyle(.plain).padding(.horizontal, 20)
+        HStack(spacing: 12) {
+            Button { showBeanPicker = true } label: {
+                HStack(spacing: 8) {
+                    if let bean = selectedBean {
+                        BeanArtwork(bean: bean, showStatus: false, corner: 5, bare: true).frame(width: 34,height: 40)
+                    } else { Image(decorative: "beans_2").resizable().scaledToFit().frame(width: 34,height: 40) }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(selectedBean?.name ?? "选择咖啡豆").font(.system(size: 14, weight: .medium)).lineLimit(1)
+                        if let bean = selectedBean {
+                            Text("余 \(formatGrams(bean.remainingGrams))" + (bean.status == .frozen ? " · \(bean.bagSize)g / 袋" : ""))
+                                .font(.caption2).foregroundStyle(C.muted)
+                        }
+                    }
+                    Spacer(minLength: 2)
+                    Image(systemName: "chevron.down").font(.caption)
+                }.padding(.horizontal, 13).frame(height: 48).glassButton()
+            }.sheetAnchor("bean", in: sheetMotion).accessibilityLabel("选择咖啡豆")
+            if selectedBean != nil {
+                Button { doseText = String(store.draft.dose); doseOpen = true } label: {
+                    Text("\(displayedCup.dose) g  ✎").font(.mono(14)).frame(width: 94, height: 48).glassButton()
+                }.accessibilityLabel("每杯用豆量").accessibilityValue("\(displayedCup.dose) 克")
+            }
+        }.buttonStyle(.plain).foregroundStyle(C.ink).padding(.horizontal, 20)
     }
 
     private var bench: some View {
@@ -241,9 +252,11 @@ struct MakerView: View {
             let w = geo.size.width
             let h = geo.size.height
             let compact = h < 227
-            let draft = store.draft
+            let draft = displayedCup
             ZStack {
-                CupCanvasView(layers: draft.layers, mixed: draft.stirred, capacity: draft.capacity, glass: draft.glass)
+                CupCanvasView(layers: draft.layers, mixed: draft.stirred, capacity: draft.capacity, glass: draft.glass, art: draft.artwork)
+                    .cupFlight(draft.source?.id, namespace: flight, source: false)
+                    .cupPulse(trigger: draft.glass.rawValue + String(draft.stirred) + String(draft.layers.count))
                     .frame(width: max(0,w - (draft.glass == .latte ? 192 : 168)), height: min(330,h))
                     .shadow(color: .black.opacity(0.15),radius: 10,y: 10).offset(x:14)
                     .accessibilityHidden(true)
@@ -251,7 +264,7 @@ struct MakerView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("净重 / g").font(.system(size: 12)).foregroundStyle(C.inkSoft)
                         Text(String(draft.totalGrams)).font(.mono(40,weight:.semibold))
-                            .contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.55)
+                            .contentTransition(.numericText()).animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: draft.totalGrams).lineLimit(1).minimumScaleFactor(0.55)
                         ProgressBar(value: Double(draft.totalGrams)/Double(max(draft.capacity,1)),tint:C.limeDeep,height:5)
                         Text(draft.remaining == 0 ? "已满" : "可加 \(String(draft.remaining))g")
                             .font(.mono(11)).foregroundStyle(C.inkSoft).lineLimit(1).minimumScaleFactor(0.7)
@@ -261,23 +274,24 @@ struct MakerView: View {
                         tool("arrow.uturn.backward", "撤销", compact) { store.undoLayer() }
                         tool("arrow.triangle.2.circlepath", draft.stirred ? "分层" : "搅拌", compact) { store.toggleStir() }
                         tool("trash", "清空", compact) { if !draft.layers.isEmpty { showClear = true } }.disabled(draft.layers.isEmpty)
-                    }.padding(5).liquidGlassSurface(in: Capsule(), interactive: true)
+                    }.padding(5).liquidGlassSurface(in: Capsule(), interactive: true).floatIn(2, from: 1)
                 }.padding(.horizontal,20)
             }.frame(width:w,height:h).foregroundStyle(C.ink)
         }
     }
 
     private var layerStrip: some View {
-        HStack(spacing: 12) {
-            Text("\(store.draft.layers.count) 层").font(.mono(13,weight:.semibold)).foregroundStyle(C.ink)
-            if store.draft.layers.isEmpty {
+        let layers = displayedCup.layers
+        return HStack(spacing: 12) {
+            Text("\(layers.count) 层").font(.mono(13,weight:.semibold)).foregroundStyle(C.ink)
+            if layers.isEmpty {
                 Text("按住原料倒入，轻点分层可调克重").font(.system(size:12)).foregroundStyle(C.inkSoft)
                 Spacer(minLength: 0)
             } else {
                 ScrollView(.horizontal,showsIndicators:false) {
                     HStack(spacing: 8) {
-                        ForEach(Array(store.draft.layers.indices).reversed(), id: \.self) { index in
-                            let layer = store.draft.layers[index]
+                        ForEach(Array(layers.indices).reversed(), id: \.self) { index in
+                            let layer = layers[index]
                             Button { editingLayer = LayerIndex(id: index) } label: {
                                 HStack(spacing: 6) {
                                     Circle().fill(Color(hex: layer.colorHex)).frame(width:10,height:10)
@@ -285,7 +299,7 @@ struct MakerView: View {
                                     Text("\(layer.grams)g").font(.mono(12,weight:.semibold))
                                 }.foregroundStyle(C.ink).padding(.horizontal,12).frame(height:38)
                                     .liquidGlassSurface(in: Capsule(),interactive:true)
-                            }.buttonStyle(.plain).accessibilityHint("调整克重或删除这层")
+                            }.buttonStyle(.plain).sheetAnchor("layer-\(index)", in: sheetMotion).accessibilityHint("调整克重或删除这层")
                         }
                     }
                 }.scrollClipDisabled()
@@ -306,13 +320,19 @@ struct MakerView: View {
         VStack(spacing: 8) {
             HStack(spacing: 9) {
                 Text("原料").font(.display(20)).foregroundStyle(C.ink)
-                Text("按住倒入，松手即停").font(.system(size: 11)).foregroundStyle(C.muted)
-                Spacer()
+                if displayedCup.canDraw {
+                    Spacer(minLength: 0)
+                    Button { stopPouring(); artOpen = true } label: {
+                        Text("手动拉花").frame(width: 94, height: 40).glassButton()
+                    }.buttonStyle(.plain).sheetAnchor("art", in: sheetMotion)
+                } else {
+                    Text("按住倒入，松手即停").font(.system(size: 11)).foregroundStyle(C.muted).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
                 Button { showCustom = true } label: {
-                    Text("＋ 自定义").font(.system(size: 12, weight: .medium)).foregroundStyle(C.forest)
-                        .padding(.horizontal,12).frame(height: 34).liquidGlassSurface(in: Capsule(), tint: C.limeSoft, interactive: true)
-                }.buttonStyle(.plain)
-            }.padding(.horizontal, 20)
+                    Text("＋ 自定义").frame(width: 94, height: 40).glassButton()
+                }.buttonStyle(.plain).sheetAnchor("custom", in: sheetMotion)
+            }.font(.system(size: 14, weight: .medium)).foregroundStyle(C.ink).padding(.horizontal, 20)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHGrid(rows: Array(repeating: GridItem(.fixed(94), spacing: 7), count: 1), spacing: 8) {
                     ForEach(store.allIngredients) { spec in
@@ -408,7 +428,7 @@ private struct BeanPickerSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("这杯用了什么豆？")
                         .font(.system(size: 22, weight: .semibold))
-                    Text("标了豆，这杯才会记到它的名下，也会从豆仓扣掉克数。")
+                    Text("保存菜单不会扣豆，确认制作记录时才会扣减库存。")
                         .font(.system(size: 12))
                         .foregroundStyle(C.muted)
 
@@ -451,7 +471,6 @@ private struct BeanPickerSheet: View {
                 }
                 .padding(20)
             }
-            .background(PaperBackground())
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("关闭") { dismiss() }
@@ -544,7 +563,6 @@ private struct CustomIngredientSheet: View {
                 .padding(20)
                 .padding(.bottom, 30)
             }
-            .background(PaperBackground())
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("关闭") { dismiss() }.foregroundStyle(C.ink)
@@ -577,7 +595,7 @@ private struct SaveCupSheet: View {
     @State private var error: String?
 
     init(
-        editingRecipe: Recipe?,
+        editingRecipe: Recipe?, source: Recipe?, dose: Int,
         suggestedName: String,
         initialBeanId: String?,
         totalGrams: Int,
@@ -590,14 +608,14 @@ private struct SaveCupSheet: View {
         self.totalGrams = totalGrams
         self.layerCount = layerCount
         self.onSaved = onSaved
-        _name = State(initialValue: editingRecipe?.name ?? suggestedName)
-        _beanId = State(initialValue: editingRecipe?.beanId ?? initialBeanId)
-        _rating = State(initialValue: editingRecipe?.rating ?? 4)
-        _mouthfeel = State(initialValue: editingRecipe?.mouthfeel ?? "均衡")
-        _sweetness = State(initialValue: editingRecipe?.sweetness ?? "甜感适中")
-        _gramsText = State(initialValue: editingRecipe.map { "\(max($0.beanGrams, 0))" } ?? "15")
-        _priceText = State(initialValue: editingRecipe?.price.map { "\($0)" } ?? "")
-        _notes = State(initialValue: editingRecipe?.notes ?? "")
+        _name = State(initialValue: source?.name ?? suggestedName)
+        _beanId = State(initialValue: initialBeanId)
+        _rating = State(initialValue: source?.rating ?? 4)
+        _mouthfeel = State(initialValue: source?.mouthfeel ?? "均衡")
+        _sweetness = State(initialValue: source?.sweetness ?? "甜感适中")
+        _gramsText = State(initialValue: String(dose))
+        _priceText = State(initialValue: source?.price.map { "\($0)" } ?? "")
+        _notes = State(initialValue: source?.notes ?? "")
     }
 
     private var selectedBean: Bean? { store.bean(beanId) }
@@ -609,25 +627,27 @@ private struct SaveCupSheet: View {
                 RoundIconButton(systemName: "xmark", accessibilityLabel: "取消", size: 44) { dismiss() }
                 Spacer()
                 Button { save() } label: {
-                    Text(saving ? "正在保存…" : (isEditing ? "保存修改" : "存入日记"))
+                    Text(saving ? "正在保存…" : (isEditing ? "保存修改" :
+                        store.draft.mode == .menu ? "存入菜单" : store.draft.mode == .both ? "记录并加入菜单" : "确认记录"))
                         .font(.system(size: 14, weight: .semibold))
                         .padding(.horizontal, 18).frame(height: 44)
                         .actionCapsule(active: canSave)
                 }.buttonStyle(.plain).disabled(!canSave)
             }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 4)
+            if let doseError { Text(doseError).font(.caption).foregroundStyle(C.roseDeep).padding(.horizontal, 16) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("\(totalGrams) g  ·  \(layerCount) 层").font(.mono(12)).foregroundStyle(C.inkSoft)
-                            Text(isEditing ? "编辑配方" : "新配方")
+                            Text(isEditing ? "编辑配方" : store.draft.mode == .menu ? "菜单配方" : "记录这一杯")
                                 .font(.system(size: 22, weight: .semibold))
                         }
                         Spacer()
-                        MiniCupView(layers: store.draft.layers, mixed: store.draft.stirred, capacity: store.draft.capacity, glass: store.draft.glass)
+                        MiniCupView(layers: store.draft.layers, mixed: store.draft.stirred, capacity: store.draft.capacity, glass: store.draft.glass, art: store.draft.artwork)
                             .padding(8)
                             .frame(width: 76, height: 76)
-                    }.padding(.horizontal, 17).padding(.vertical, 6).frostPanel(23, color: C.peach)
+                    }.padding(.horizontal, 4).padding(.vertical, 6)
                     if isEditing, let editingRecipe {
                         Text("保存后会更新「\(editingRecipe.name)」，杯数和库存不变。")
                             .font(.system(size: 11))
@@ -641,7 +661,7 @@ private struct SaveCupSheet: View {
                         ForEach(store.data.beans) { bean in
                             Button(bean.name) {
                                 beanId = bean.id
-                                gramsText = "\(min(Int(bean.remainingGrams), 15))"
+                                if (Int(gramsText) ?? 0) <= 0 { gramsText = "15" }
                             }
                         }
                     } label: {
@@ -691,11 +711,7 @@ private struct SaveCupSheet: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("用豆克数").font(.system(size: 13, weight: .medium)).foregroundStyle(C.inkSoft)
-                                Text(
-                                    isEditing
-                                        ? "剩余 \(formatGrams(selectedBean.remainingGrams))，保存修改不会重复扣豆、不影响库存"
-                                        : "剩余 \(formatGrams(selectedBean.remainingGrams))，会从豆仓扣除"
-                                )
+                                Text(doseNote(selectedBean))
                                 .font(.system(size: 10.5)).foregroundStyle(C.muted)
                             }
                             Spacer()
@@ -711,7 +727,7 @@ private struct SaveCupSheet: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("单杯价格").font(.system(size: 13, weight: .medium)).foregroundStyle(C.inkSoft)
-                            Text("会显示在菜单列表和随杯卡上，可以留空")
+                            Text(store.draft.mode == .brew ? "仅记在这一杯，不改菜单价格" : "可留空，用于配方和随杯卡")
                                 .font(.system(size: 10.5)).foregroundStyle(C.muted)
                         }
                         Spacer()
@@ -741,11 +757,23 @@ private struct SaveCupSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .background(PaperBackground())
         .onAppear { runDebugAutoSaveIfNeeded() }
     }
 
-    private var canSave: Bool { !saving && !name.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var consumes: Bool { store.draft.mode == .both || store.draft.mode == .brew }
+    private var doseError: String? {
+        guard beanId != nil else { return nil }
+        guard let bean = selectedBean else { return "这支豆子已移除，请重新选豆或选择不记豆子。" }
+        guard let grams = Int(gramsText), (1...999).contains(grams) else { return "每杯用豆量请填写 1 至 999 克。" }
+        return consumes && Double(grams) > bean.remainingGrams ? "豆子余量不足，请调整用量或换一支豆。" : nil
+    }
+    private func doseNote(_ bean: Bean) -> String {
+        if !consumes { return "只保存配方参数，不扣库存" }
+        let cost = bean.stockCost(Int(gramsText) ?? 0)
+        return "剩余 \(formatGrams(bean.remainingGrams)) · " +
+            (bean.status == .frozen ? "\(bean.bagSize)g / 袋 · " : "") + "扣库 \(formatGrams(cost))"
+    }
+    private var canSave: Bool { !saving && doseError == nil && !name.trimmingCharacters(in: .whitespaces).isEmpty }
 
     /// 截图脚本用：弹窗出现后自动改名字/笔记并调用与「保存修改」按钮相同的 save()。
     /// 只在 Debug 构建生效。
@@ -803,7 +831,8 @@ private struct SaveCupSheet: View {
                 mouthfeel: mouthfeel,
                 sweetness: sweetness,
                 beanGrams: grams,
-                price: price
+                price: price,
+                keepDraftUntilDismissal: consumes
             )
         }
         if let saved {
@@ -811,7 +840,7 @@ private struct SaveCupSheet: View {
             dismiss()
         } else {
             saving = false
-            error = isEditing ? "找不到原来那杯配方了，可能刚被删除。" : "杯里还没有内容。"
+            error = "保存失败，请检查配方、库存及存储空间后重试。"
         }
     }
 }
@@ -874,7 +903,6 @@ private struct LayerEditSheet: View {
             }
         }
         .padding(20)
-        .background(PaperBackground())
     }
 }
 
@@ -904,7 +932,7 @@ private struct CapacitySheet: View {
         let selected = style == glass
         return Button { glass = style } label: {
             VStack(spacing: 3) {
-                CupCanvasView(layers: draft.layers, mixed: draft.stirred, capacity: capacity, glass: style)
+                CupCanvasView(layers: draft.layers, mixed: draft.stirred, capacity: capacity, glass: style, isPreview: true)
                     .frame(height: 80)
                 Text(style.title).font(.system(size: 13, weight: selected ? .semibold : .regular))
             }.padding(.vertical, 10).frame(maxWidth: .infinity)
@@ -955,6 +983,6 @@ private struct CapacitySheet: View {
                     .font(.system(size: 12)).foregroundStyle(valid ? C.inkSoft : C.limeDeep).fixedSize(horizontal: false, vertical: true)
                 PrimaryActionButton(title: "确定", enabled: valid) { if valid { apply(grams, glass) } }
             }.foregroundStyle(C.ink).padding(22)
-        }.background(PaperBackground())
+        }
     }
 }

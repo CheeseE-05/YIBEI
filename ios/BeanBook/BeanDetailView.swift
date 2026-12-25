@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 
 struct BeanDetailView: View {
+    @Namespace private var sheetMotion
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
 
@@ -10,6 +11,7 @@ struct BeanDetailView: View {
     let onMake: () -> Void
     let onOpenRecipe: (String) -> Void
 
+    @State private var changing = false
     @State private var confirmDelete = false
 
     private var related: [Recipe] {
@@ -21,13 +23,14 @@ struct BeanDetailView: View {
             topBar
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
-                    BeanArtwork(bean: bean, showStatus: false, bare: true)
+                    BeanArtwork(bean: bean, showStatus: false, bare: true).floatIn(0, from: -0.5, lift: 36)
                         .frame(maxWidth: .infinity).frame(height: 210)
                         .rotationEffect(.degrees(-6)).shadow(color: .black.opacity(0.12), radius: 12, y: 10)
-                    titleBlock
-                    flavorTags
-                    bestWindow
-                    details
+                    titleBlock.floatIn(1)
+                    flavorTags.floatIn(2)
+                    Button { changing = true } label: { bestWindow }.buttonStyle(.plain).sheetAnchor(bean.id, in: sheetMotion)
+                        .accessibilityHint("切换豆子状态").floatIn(3)
+                    details.floatIn(4)
                     if !bean.note.isEmpty { noteBlock }
                     recentRecipes
                     deleteButton
@@ -44,8 +47,9 @@ struct BeanDetailView: View {
                     OutlineActionButton(title: "编辑", action: onEdit)
                     PrimaryActionButton(title: "调一杯", action: onMake)
                 }
-            }
+            }.floatIn(5, lift: 39)
         }
+        .sheet(isPresented: $changing) { BeanPhaseSheet(bean: bean).sheetZoom(bean.id, in: sheetMotion) }
         .alert("删除这支豆子？", isPresented: $confirmDelete) {
             Button("删除", role: .destructive) {
                 store.deleteBean(bean)
@@ -107,9 +111,16 @@ struct BeanDetailView: View {
             }.lineLimit(1).minimumScaleFactor(0.72)
             StockGauge(ratio: bean.remainingRatio)
             HStack {
-                Text(bean.peakHint)
+                Text(bean.ageHint)
                 Spacer()
-                Text(bean.storage.label)
+                Text("切换状态  ›").foregroundStyle(C.limeDeep)
+            }.font(.system(size: 12)).foregroundStyle(C.inkSoft)
+            HStack {
+                if bean.status == .frozen {
+                    Text("\(bean.freezeStart.date.dayLabel) 冷冻 · \(bean.packSummary)")
+                } else if bean.status == .active {
+                    Text("\(bean.openedAt.date.dayLabel) 开袋 · \(bean.storage.label)")
+                } else { Text(bean.storage.label) }
             }.font(.system(size: 12)).foregroundStyle(C.inkSoft)
         }.padding(18).frostPanel(26, color: bean.roast.paperTone)
     }
@@ -167,7 +178,7 @@ struct BeanDetailView: View {
                         HStack(spacing: 12) {
                             ZStack {
                                 RoundedRectangle(cornerRadius: 16).fill(C.paperSoft)
-                                MiniCupView(layers: recipe.layers, mixed: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass)
+                                MiniCupView(layers: recipe.layers, mixed: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass, art: recipe.latteArt)
                                     .padding(7)
                             }
                             .frame(width: 58, height: 70)
@@ -220,5 +231,126 @@ private struct DetailCell: View {
                 .foregroundStyle(C.ink)
                 .lineLimit(1)
         }
+    }
+}
+
+
+struct BeanPhaseEdit {
+    var status: BeanStatus
+    var place: Storage
+    var date: Date
+    var pack: String
+    var grams: Int { Int(pack) ?? 0 }
+    var millis: Int64 { Int64(Calendar.current.startOfDay(for: date).timeIntervalSince1970 * 1000) }
+    init(_ bean: Bean?) {
+        status = bean?.status ?? .resting
+        place = bean?.storage == .fridge ? .fridge : .room
+        pack = String(bean?.bagSize ?? 18)
+        if let bean, status != .resting {
+            date = (bean.status == .frozen ? bean.freezeStart : bean.openedAt).date
+        } else { date = Date() }
+    }
+    func problem(_ bean: Bean?, roast: Date) -> String? {
+        let cal = Calendar.current
+        if roast > Date() { return "烘焙日期不能晚于今天。" }
+        if status == .frozen && !(1...999).contains(grams) { return "每袋请填写 1 至 999 克。" }
+        if status != .resting {
+            let earliest = max(roast, (bean?.thawedAt ?? 0).date,
+                bean?.status == .frozen && status != .frozen ? (bean?.freezeStart ?? 0).date : Date.distantPast)
+            if date > Date() || cal.startOfDay(for: date) < cal.startOfDay(for: earliest) {
+                return "日期请选在 \(earliest.dayLabel) 至今天之间。"
+            }
+        }
+        return nil
+    }
+}
+
+struct BeanPhaseFields: View {
+    @Binding var edit: BeanPhaseEdit
+    let bean: Bean?
+    let roast: Date
+    let remaining: Double
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            Text("豆子状态").font(.subheadline)
+            Picker("豆子状态", selection: $edit.status) {
+                ForEach(BeanStatus.allCases) { Text($0.label).tag($0) }
+            }.pickerStyle(.segmented).onChange(of: edit.status) { _, next in
+                edit.date = next == bean?.status ? BeanPhaseEdit(bean).date : Date()
+            }
+            if edit.status != .resting {
+                DatePicker(edit.status == .active ? "开袋冲煮日" : "开始冷冻日", selection: $edit.date, in: ...Date(), displayedComponents: .date)
+                    .font(.subheadline)
+            }
+            if edit.status == .frozen {
+                HStack {
+                    Text("每袋克数").font(.subheadline)
+                    Spacer()
+                    TextField("18", text: $edit.pack).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        .padding(10).frame(width: 85).lensWell(12)
+                    Text("g").font(.caption)
+                }
+                var preview: Bean { var b = Bean.empty(); b.remainingGrams = max(0, remaining); b.packGrams = edit.grams; return b }
+                if (1...999).contains(edit.grams) {
+                    Text(preview.packSummary).font(.subheadline).foregroundStyle(C.limeDeep)
+                }
+                Text("冷冻期间暂停计算豆龄。每次按整袋扣库，最后不足一袋的余量单独分装。").font(.caption).foregroundStyle(C.muted)
+            } else {
+                Picker("保存方式", selection: $edit.place) {
+                    Text("常温").tag(Storage.room); Text("冷藏").tag(Storage.fridge)
+                }.pickerStyle(.segmented)
+            }
+            if let error = edit.problem(bean, roast: roast) { Text(error).font(.caption).foregroundStyle(C.roseDeep) }
+        }.foregroundStyle(C.ink)
+    }
+}
+
+struct BeanPhaseSheet: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let bean: Bean
+    @State private var edit: BeanPhaseEdit
+    init(bean: Bean) { self.bean = bean; _edit = State(initialValue: BeanPhaseEdit(bean)) }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                JournalHeader(title: bean.name, back: { dismiss() })
+                Text("烘焙日 \(bean.roastDate.date.dayLabel)  ·  余 \(formatGrams(bean.remainingGrams))").font(.subheadline).foregroundStyle(C.inkSoft)
+                BeanPhaseFields(edit: $edit, bean: bean, roast: bean.roastDate.date, remaining: bean.remainingGrams)
+                    .padding(17).frostPanel()
+                PrimaryActionButton(title: "确认状态", enabled: edit.problem(bean, roast: bean.roastDate.date) == nil) {
+                    store.updateBean(bean.withStatus(edit.status, date: edit.millis, grams: edit.grams, place: edit.place))
+                    dismiss()
+                }
+            }.padding(20)
+        }.brewSheet(.height(530))
+    }
+}
+
+struct BeanStatusList: View {
+    @Namespace private var sheetMotion
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var selected: Bean?
+    var body: some View {
+        AdaptivePage {
+            VStack(spacing: 14) {
+                JournalHeader(title: "切换豆子状态", back: { dismiss() })
+                if store.data.beans.isEmpty { Text("请先在豆仓新增豆子。").foregroundStyle(C.muted) }
+                ForEach(store.recentBeans) { bean in
+                    Button { selected = bean } label: {
+                        HStack {
+                            BeanArtwork(bean: bean, showStatus: false, bare: true).frame(width: 52, height: 62)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(bean.name).font(.headline)
+                                Text(bean.ageHint).font(.caption).foregroundStyle(C.inkSoft)
+                            }
+                            Spacer()
+                            StatusPill(status: bean.status)
+                        }.padding(13).frostPanel()
+                    }.buttonStyle(.plain).sheetAnchor(bean.id, in: sheetMotion)
+                }
+            }.padding(.top, 12)
+        }.sheet(item: $selected) { BeanPhaseSheet(bean: $0).sheetZoom($0.id, in: sheetMotion) }
     }
 }

@@ -38,8 +38,8 @@ final class AppStore: ObservableObject {
         } else {
             initialData = DemoData.make()
         }
-        data = initialData
-        draft = MakerDraft(beanId: initialData.beans.sorted { $0.lastUsedAt > $1.lastUsedAt }.first?.id)
+        data = initialData.migrated()
+        draft = MakerDraft()
         if !FileManager.default.fileExists(atPath: dataURL.path) {
             save()
         }
@@ -83,14 +83,19 @@ final class AppStore: ObservableObject {
 
     // MARK: - Persistence
 
-    func save() {
+    @discardableResult
+    private func persist(_ next: AppData) -> Bool {
         do {
-            let raw = try encoder.encode(data)
+            let raw = try encoder.encode(next)
             try raw.write(to: dataURL, options: .atomic)
+            return true
         } catch {
             print("BeanBook save failed: \(error)")
+            return false
         }
     }
+
+    func save() { persist(data) }
 
     @discardableResult
     func saveImage(_ image: UIImage) -> String? {
@@ -130,7 +135,7 @@ final class AppStore: ObservableObject {
         data.beans.removeAll { $0.id == bean.id }
         deleteImage(path: bean.imagePath)
         if draft.beanId == bean.id {
-            draft.beanId = recentBeans.first?.id
+            draft.beanId = nil
         }
         save()
     }
@@ -167,7 +172,7 @@ final class AppStore: ObservableObject {
         guard cupRange.contains(grams), grams >= draft.totalGrams else { return }
         draft.capacity = grams
         draft.glass = glass
-        if !isEditingRecipe {
+        if !isEditingRecipe && draft.mode != .brew {
             UserDefaults.standard.set(grams, forKey: "cupCapacityGrams")
             UserDefaults.standard.set(glass.rawValue, forKey: "glassStyle")
         }
@@ -175,6 +180,7 @@ final class AppStore: ObservableObject {
 
     func selectBean(_ id: String?) {
         draft.beanId = id
+        if id != nil && draft.dose == 0 { draft.dose = 15 }
     }
 
     @discardableResult
@@ -207,6 +213,7 @@ final class AppStore: ObservableObject {
 
     func clearCup() {
         draft.layers.removeAll()
+        draft.latteArt = nil
         draft.stirred = false
     }
 
@@ -229,11 +236,22 @@ final class AppStore: ObservableObject {
         draft.stirred = false
     }
 
-    func loadRecipeIntoDraft(_ recipe: Recipe) {
-        // 「再调一杯」是复制一杯新的，不进入编辑态。
-        editingRecipeID = nil
-        draft = MakerDraft(layers: recipe.layers, beanId: recipe.beanId, stirred: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass)
+    func startCup(_ mode: BrewMode, from recipe: Recipe? = nil, bean: Bean? = nil) {
+        editingRecipeID = mode == .edit ? recipe?.id : nil
+        var cup = MakerDraft(mode: mode, source: recipe, latteArt: recipe?.latteArt)
+        if let recipe {
+            cup.dose = recipe.beanGrams
+            cup.layers = recipe.layers
+            cup.stirred = recipe.stirred
+            cup.beanId = recipe.beanId
+            cup.capacity = recipe.resolvedCapacity
+            cup.glass = recipe.glass
+        } else { cup.beanId = mode == .choose ? nil : recentBeans.first?.id }
+        if let bean { cup.beanId = bean.id; if cup.dose == 0 { cup.dose = 15 } }
+        draft = cup
     }
+
+    func loadRecipeIntoDraft(_ recipe: Recipe) { startCup(.brew, from: recipe) }
 
     // MARK: - 编辑配方
 
@@ -244,14 +262,13 @@ final class AppStore: ObservableObject {
 
     /// 进入编辑态：把配方载入调一杯的 draft，并记住正在编辑哪一杯。
     func beginEditingRecipe(_ recipe: Recipe) {
-        editingRecipeID = recipe.id
-        draft = MakerDraft(layers: recipe.layers, beanId: recipe.beanId, stirred: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass)
+        startCup(.edit, from: recipe)
     }
 
     /// 退出编辑态：不写库，原配方保持不动；draft 恢复成一杯新的。
     func cancelEditingRecipe() {
         editingRecipeID = nil
-        draft = MakerDraft(beanId: recentBeans.first?.id)
+        draft = MakerDraft()
     }
 
     func suggestedRecipeName() -> String {
@@ -275,12 +292,13 @@ final class AppStore: ObservableObject {
         mouthfeel: String,
         sweetness: String,
         beanGrams: Int,
-        price: Int? = nil
+        price: Int? = nil,
+        keepDraftUntilDismissal: Bool = false
     ) -> Recipe? {
         guard !draft.layers.isEmpty else { return nil }
         let bean = data.bean(beanId)
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let recipe = Recipe(
+        var recipe = Recipe(
             id: UUID().uuidString,
             name: cleanName.isEmpty ? suggestedRecipeName() : cleanName,
             beanId: bean?.id,
@@ -297,13 +315,32 @@ final class AppStore: ObservableObject {
             cupCapacity: draft.capacity,
             glassStyle: draft.glass.rawValue
         )
-        data.recipes.insert(recipe, at: 0)
-        if let beanId, let index = data.beans.firstIndex(where: { $0.id == beanId }) {
-            data.beans[index].remainingGrams = max(data.beans[index].remainingGrams - Double(beanGrams), 0)
-            data.beans[index].lastUsedAt = nowMillis()
+        recipe.latteArt = draft.artwork
+        let mode = draft.mode
+        guard mode == .menu || mode == .both || mode == .brew else { return nil }
+        var next = data
+        if mode != .menu {
+            if let beanId {
+                guard let i = next.beans.firstIndex(where: { $0.id == beanId }),
+                      beanGrams > 0, Double(beanGrams) <= next.beans[i].remainingGrams else { return nil }
+                let cost = next.beans[i].stockCost(beanGrams)
+                recipe.stockGrams = cost
+                if next.beans[i].status == .frozen { recipe.frozenPack = next.beans[i].bagSize }
+                next.beans[i].remainingGrams -= cost
+                next.beans[i].lastUsedAt = recipe.createdAt
+            }
+            next.recipes.insert(recipe, at: 0)
         }
-        save()
-        draft = MakerDraft(beanId: recentBeans.first?.id)
+        if mode != .brew {
+            var item = recipe
+            if mode == .both { item.id = UUID().uuidString }
+            item.stockGrams = nil
+            item.frozenPack = nil
+            next.menu.insert(item, at: 0)
+        }
+        guard persist(next) else { return nil }
+        data = next
+        if !keepDraftUntilDismissal { draft = MakerDraft() }
         return recipe
     }
 
@@ -323,10 +360,10 @@ final class AppStore: ObservableObject {
         price: Int? = nil
     ) -> Recipe? {
         guard !draft.layers.isEmpty else { return nil }
-        guard let index = data.recipes.firstIndex(where: { $0.id == id }) else { return nil }
+        guard var recipe = data.recipe(id) else { return nil }
         let bean = data.bean(beanId)
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        var recipe = data.recipes[index]
+        recipe.latteArt = draft.artwork
         recipe.name = cleanName.isEmpty ? suggestedRecipeName() : cleanName
         recipe.beanId = bean?.id
         recipe.beanName = bean?.name ?? ""
@@ -340,18 +377,21 @@ final class AppStore: ObservableObject {
         recipe.stirred = draft.stirred
         recipe.cupCapacity = draft.capacity
         recipe.glassStyle = draft.glass.rawValue
-        data.recipes[index] = recipe
+        var next = data
+        next.replace(recipe)
+        guard persist(next) else { return nil }
+        data = next
         editingRecipeID = nil
-        save()
-        draft = MakerDraft(beanId: recentBeans.first?.id)
+        draft = MakerDraft()
         return recipe
     }
 
     func deleteRecipe(_ recipe: Recipe) {
         data.recipes.removeAll { $0.id == recipe.id }
+        data.menu.removeAll { $0.id == recipe.id }
         if editingRecipeID == recipe.id {
             editingRecipeID = nil
-            draft = MakerDraft(beanId: recentBeans.first?.id)
+            draft = MakerDraft()
         }
         save()
     }
@@ -359,10 +399,9 @@ final class AppStore: ObservableObject {
     /// 只更新菜单价格（卡片编辑器里改价格用）。
     @discardableResult
     func updateRecipePrice(_ price: Int?, for recipeID: String) -> Recipe? {
-        guard let index = data.recipes.firstIndex(where: { $0.id == recipeID }) else { return nil }
-        var updated = data.recipes[index]
+        guard var updated = data.recipe(recipeID) else { return nil }
         updated.price = (price ?? 0) > 0 ? price : nil
-        data.recipes[index] = updated
+        data.replace(updated)
         save()
         return updated
     }
@@ -372,12 +411,11 @@ final class AppStore: ObservableObject {
     /// 保存某杯配方的宣传卡片配置（可选字段，随配方一起持久化 / 导出 / 备份）。
     @discardableResult
     func savePromoCard(_ config: PromoCardConfig, for recipeID: String) -> Recipe? {
-        guard let index = data.recipes.firstIndex(where: { $0.id == recipeID }) else { return nil }
-        var updated = data.recipes[index]
+        guard var updated = data.recipe(recipeID) else { return nil }
         var config = config
         config.updatedAt = nowMillis()
         updated.promoCard = config
-        data.recipes[index] = updated
+        data.replace(updated)
         save()
         return updated
     }
@@ -418,12 +456,16 @@ final class AppStore: ObservableObject {
             throw TransferError.message("这不是「忆杯手记」的数据库备份，请选择由本 App 导出的文件。")
         }
         writeImages(bundle.images)
+        let imported = bundle.data.migrated()
         if replace {
-            data = bundle.data
+            data = imported
             save()
-            draft.beanId = recentBeans.first?.id
-            return "已恢复 \(data.beans.count) 支豆子、\(data.recipes.count) 杯配方"
+            startCup(.choose)
+            return "已恢复 \(data.beans.count) 支豆子、\(data.menu.count) 款菜单、\(data.recipes.count) 条记录"
         }
+        var menuIds = Set(data.menu.map(\.id))
+        let addedMenu = imported.menu.filter { menuIds.insert($0.id).inserted }
+        data.menu.append(contentsOf: addedMenu)
         let recipeIds = Set(data.recipes.map(\.id))
         let beanIds = Set(data.beans.map(\.id))
         let ingredientIds = Set(data.customIngredients.map(\.id))
@@ -434,7 +476,7 @@ final class AppStore: ObservableObject {
         data.recipes.insert(contentsOf: newRecipes, at: 0)
         data.customIngredients.append(contentsOf: newIngredients)
         save()
-        return "已合并导入 \(newBeans.count) 支豆子、\(newRecipes.count) 杯配方"
+        return "已合并导入 \(newBeans.count) 支豆子、\(addedMenu.count) 款菜单、\(newRecipes.count) 条记录"
     }
 
     func makeRecipeShareData(_ recipe: Recipe) -> Data? {
@@ -521,16 +563,18 @@ final class AppStore: ObservableObject {
         }
 
         var recipe = bundle.recipe
-        if data.recipes.contains(where: { $0.id == recipe.id }) {
+        if data.recipe(recipe.id) != nil {
             recipe.id = UUID().uuidString
         }
-        if data.recipes.contains(where: { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) == recipe.name.trimmingCharacters(in: .whitespacesAndNewlines) }) {
+        if data.menu.contains(where: { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) == recipe.name.trimmingCharacters(in: .whitespacesAndNewlines) }) {
             recipe.name = "\(recipe.name)（导入）"
         }
         recipe.beanId = beanId
         recipe.beanName = data.bean(beanId)?.name ?? recipe.beanName
         recipe.createdAt = now
-        data.recipes.insert(recipe, at: 0)
+        recipe.frozenPack = nil
+        recipe.stockGrams = nil
+        data.menu.insert(recipe, at: 0)
         save()
         return "已导入配方「\(recipe.name)」" + (importedBean ? "，并新增了一支豆子" : "")
     }

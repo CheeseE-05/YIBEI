@@ -528,11 +528,11 @@ struct PromoCardView: View {
     private func cover(size: CGSize) -> some View {
         switch config.cover {
         case .cup:
-            if isCotton, let artwork = cottonCup {
+            if isCotton, recipe.latteArt == nil, let artwork = cottonCup {
                 Image(decorative: artwork).resizable().scaledToFit()
                     .frame(width: size.width, height: size.height)
             } else {
-                MiniCupView(layers: recipe.layers, mixed: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass)
+                MiniCupView(layers: recipe.layers, mixed: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass, art: recipe.latteArt)
                     .frame(width: size.width, height: size.height)
             }
         case .bean:
@@ -545,7 +545,7 @@ struct PromoCardView: View {
                 PromoBeanCover(bean: bean)
                     .frame(width: size.width, height: size.height)
             } else {
-                MiniCupView(layers: recipe.layers, mixed: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass)
+                MiniCupView(layers: recipe.layers, mixed: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass, art: recipe.latteArt)
                     .frame(width: size.width, height: size.height)
             }
         case .photo:
@@ -555,7 +555,7 @@ struct PromoCardView: View {
                     .scaledToFit()
                     .frame(width: size.width, height: size.height)
             } else {
-                MiniCupView(layers: recipe.layers, mixed: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass)
+                MiniCupView(layers: recipe.layers, mixed: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass, art: recipe.latteArt)
                     .frame(width: size.width, height: size.height)
             }
         case .illustration:

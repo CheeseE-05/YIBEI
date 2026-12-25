@@ -18,6 +18,8 @@
 		B10000000000000000000900 /* MakerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000900 /* MakerView.swift */; };
 		B10000000000000000000A00 /* MenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000A00 /* MenuView.swift */; };
 		B10000000000000000000B00 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000B00 /* Models.swift */; };
+		B1000000000000000000AB00 /* LatteStudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000AB00 /* LatteStudio.swift */; };
+		B1000000000000000000AC00 /* BrewMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000AC00 /* BrewMotion.swift */; };
 		B10000000000000000000C00 /* RecipeDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000C00 /* RecipeDetailView.swift */; };
 		B10000000000000000000D00 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000D00 /* RootView.swift */; };
 		B10000000000000000000E00 /* StatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000E00 /* StatsView.swift */; };
@@ -46,6 +48,8 @@
 		A10000000000000000000900 /* MakerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MakerView.swift; sourceTree = "<group>"; };
 		A10000000000000000000A00 /* MenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuView.swift; sourceTree = "<group>"; };
 		A10000000000000000000B00 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		A1000000000000000000AB00 /* LatteStudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LatteStudio.swift; sourceTree = "<group>"; };
+		A1000000000000000000AC00 /* BrewMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrewMotion.swift; sourceTree = "<group>"; };
 		A10000000000000000000C00 /* RecipeDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeDetailView.swift; sourceTree = "<group>"; };
 		A10000000000000000000D00 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		A10000000000000000000E00 /* StatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsView.swift; sourceTree = "<group>"; };
@@ -95,6 +99,8 @@
 				A10000000000000000000900 /* MakerView.swift */,
 				A10000000000000000000A00 /* MenuView.swift */,
 				A10000000000000000000B00 /* Models.swift */,
+				A1000000000000000000AB00 /* LatteStudio.swift */,
+				A1000000000000000000AC00 /* BrewMotion.swift */,
 				A10000000000000000000C00 /* RecipeDetailView.swift */,
 				A10000000000000000000D00 /* RootView.swift */,
 				A10000000000000000000E00 /* StatsView.swift */,
@@ -202,6 +208,8 @@
 				B10000000000000000000900 /* MakerView.swift in Sources */,
 				B10000000000000000000A00 /* MenuView.swift in Sources */,
 				B10000000000000000000B00 /* Models.swift in Sources */,
+				B1000000000000000000AB00 /* LatteStudio.swift in Sources */,
+				B1000000000000000000AC00 /* BrewMotion.swift in Sources */,
 				B10000000000000000000C00 /* RecipeDetailView.swift in Sources */,
 				B10000000000000000000D00 /* RootView.swift in Sources */,
 				B10000000000000000000E00 /* StatsView.swift in Sources */,
@@ -271,7 +279,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 19;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -297,7 +305,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 19;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;

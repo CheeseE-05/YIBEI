@@ -18,6 +18,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Request the rate on the window before the first Compose frame. Only
+        // consider modes at the current resolution, and leave power policy to Android.
+        val screen = window.decorView.display ?: @Suppress("DEPRECATION") windowManager.defaultDisplay
+        val current = screen.mode
+        val rate = screen.supportedModes.asSequence()
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .map { it.refreshRate }
+            .filter { it in 89f..121f }
+            .maxOrNull()
+        if (rate != null) window.attributes = window.attributes.apply { preferredRefreshRate = rate }
         setContent {
             val viewModel: MainViewModel = viewModel()
             val themeMode by viewModel.settings.themeMode.collectAsStateWithLifecycle()

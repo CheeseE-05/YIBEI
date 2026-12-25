@@ -30,6 +30,7 @@ struct SettingsView: View {
     @AppStorage(AISettings.visionAPIKeyKey) private var aiVisionAPIKey = ""
     @AppStorage(AISettings.visionModelKey) private var aiVisionModel = AISettings.defaultVisionModel
 
+    @State private var showExplanations = false
     @State private var testing = false
     @State private var aiStatus: String?
     @State private var aiStatusIsError = false
@@ -56,16 +57,16 @@ struct SettingsView: View {
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 18) {
-                        header
+                        header.floatIn(0, lift: 12)
                         HStack(spacing: 6) {
                             jump("数据备份", target: "settings_data", proxy: proxy)
                             jump("AI 服务", target: "settings_text_api", proxy: proxy)
                             jump("关于", target: "settings_about", proxy: proxy)
-                        }.padding(4).liquidGlassSurface(in: Capsule(), interactive: true)
-                        appearanceSection
-                        dataSection.id("settings_data")
-                        aiSection
-                        aboutSection.id("settings_about")
+                        }.padding(4).liquidGlassSurface(in: Capsule(), interactive: true).floatIn(1)
+                        appearanceSection.floatIn(2)
+                        dataSection.floatIn(3).id("settings_data")
+                        aiSection.floatIn(4)
+                        aboutSection.floatIn(5).id("settings_about")
                         if let message {
                             messageView(message, isError: messageIsError)
                         }
@@ -113,7 +114,7 @@ struct SettingsView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("文件里的豆子、配方、材料和照片会替换这台设备现有的全部数据，且不能撤销。")
+            Text("文件里的豆子、菜单、制作记录、材料和照片会替换这台设备现有的全部数据，且不能撤销。")
         }
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -131,9 +132,16 @@ struct SettingsView: View {
                     .foregroundStyle(C.ink)
             }
             Spacer()
-            Text("\(appVersion) · \(buildNumber)")
-                .font(.mono(9))
-                .foregroundStyle(C.muted)
+            Button {
+                showExplanations.toggle()
+            } label: {
+                Text(showExplanations ? "隐藏说明" : "显示说明")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(C.ink)
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .liquidGlassSurface(in: Capsule(), interactive: true)
+            }.buttonStyle(.plain)
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
@@ -146,7 +154,9 @@ struct SettingsView: View {
                 .background(Color(hex: "E9682D"), in: RoundedRectangle(cornerRadius: 16))
             VStack(alignment: .leading, spacing: 5) {
                 Text("忆杯手记").font(.display(21)).foregroundStyle(C.ink)
-                Text("外观、数据备份与 AI 服务。设置仅保存在本机。").font(.system(size: 11)).foregroundStyle(C.muted)
+                if showExplanations {
+                    Text("外观、数据备份与 AI 服务。设置仅保存在本机。").font(.system(size: 11)).foregroundStyle(C.muted)
+                }
             }
         }.padding(.vertical, 8)
     }
@@ -209,10 +219,12 @@ struct SettingsView: View {
             textAPISection.id("settings_text_api")
             imageAPISection.id("settings_image_api")
             visionAPISection.id("settings_vision_api")
-            Text("三个 API 的 Key 都只保存在本机设置里，不会写进导出的数据库备份；请使用你自己的密钥。")
-                .font(.system(size: 9.5))
-                .foregroundStyle(C.mutedLight)
-                .padding(.horizontal, 4)
+            if showExplanations {
+                Text("三个 API 的 Key 都只保存在本机设置里，不会写进导出的数据库备份；请使用你自己的密钥。")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(C.mutedLight)
+                    .padding(.horizontal, 4)
+            }
         }
     }
 
@@ -221,10 +233,12 @@ struct SettingsView: View {
     private var textAPISection: some View {
         settingsCard(title: "文案 API", overline: "CHAT · 可选", symbol: "text.bubble") {
             VStack(alignment: .leading, spacing: 11) {
-                Text("生成随杯卡的英文名、标题和标签。支持 OpenAI 兼容接口，也可以手动填写。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(C.muted)
-                    .lineSpacing(3)
+                if showExplanations {
+                    Text("生成随杯卡的英文名、标题和标签。支持 OpenAI 兼容接口，也可以手动填写。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(C.muted)
+                        .lineSpacing(3)
+                }
 
                 presetRow(
                     titles: AITextProviderPreset.allCases.map { ($0.label, "") },
@@ -257,10 +271,12 @@ struct SettingsView: View {
     private var imageAPISection: some View {
         settingsCard(title: "插画 API", overline: "IMAGES · GLM-IMAGE / KOLORS", symbol: "photo.artframe") {
             VStack(alignment: .leading, spacing: 11) {
-                Text("根据这杯配方生成手绘水彩咖啡插画，用在随杯卡主视觉。OpenAI 兼容 images/generations（GLM-Image 返回 url，需要下载后存本机；第三方网关的 b64_json 也支持）；未填 Key 时插画功能禁用。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(C.muted)
-                    .lineSpacing(3)
+                if showExplanations {
+                    Text("根据这杯配方生成手绘水彩咖啡插画，用在随杯卡主视觉。OpenAI 兼容 images/generations（GLM-Image 返回 url，需要下载后存本机；第三方网关的 b64_json 也支持）；未填 Key 时插画功能禁用。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(C.muted)
+                        .lineSpacing(3)
+                }
 
                 presetRow(
                     titles: AIImageProviderPreset.allCases.map { ($0.label, $0.caption) },
@@ -285,10 +301,12 @@ struct SettingsView: View {
                     onReset: restoreImageDefaults
                 )
                 statusView(text: imageStatus, isError: imageStatusIsError)
-                Text("GLM-Image 约 0.1 元/次，「测试出图」会真实调用一次接口并消耗额度。SIZE 填 auto 时按卡片比例自动选竖版 1024×1440 / 横版 1440×1024（自定义需 512–2048 且为 32 的倍数）。")
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(C.mutedLight)
-                    .lineSpacing(2)
+                if showExplanations {
+                    Text("GLM-Image 约 0.1 元/次，「测试出图」会真实调用一次接口并消耗额度。SIZE 填 auto 时按卡片比例自动选竖版 1024×1440 / 横版 1440×1024（自定义需 512–2048 且为 32 的倍数）。")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(C.mutedLight)
+                        .lineSpacing(2)
+                }
             }
         }
     }
@@ -298,10 +316,12 @@ struct SettingsView: View {
     private var visionAPISection: some View {
         settingsCard(title: "图片理解 API", overline: "VISION · 实物图生成插画", symbol: "viewfinder") {
             VStack(alignment: .leading, spacing: 11) {
-                Text("用于「AI 插画 → 从实物图生成」：把实物照片发给视觉模型，生成插画 prompt（OpenAI 兼容 chat/completions + image_url）。默认智谱 GLM-4V-Flash；Key 留空时自动复用「文案 API」的 Key。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(C.muted)
-                    .lineSpacing(3)
+                if showExplanations {
+                    Text("用于「AI 插画 → 从实物图生成」：把实物照片发给视觉模型，生成插画 prompt（OpenAI 兼容 chat/completions + image_url）。默认智谱 GLM-4V-Flash；Key 留空时自动复用「文案 API」的 Key。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(C.muted)
+                        .lineSpacing(3)
+                }
 
                 settingsField(label: "BASE URL", placeholder: AISettings.defaultVisionBaseURL, text: $aiVisionBaseURL)
                 secureKeyField(label: "API KEY（图片理解 / 留空复用文案 Key）", text: $aiVisionAPIKey)
@@ -314,10 +334,12 @@ struct SettingsView: View {
                     onReset: restoreVisionDefaults
                 )
                 statusView(text: visionStatus, isError: visionStatusIsError)
-                Text("「测试图片理解」会真实调用一次视觉模型并消耗额度；Key 只存本机。未配置或调用失败时，卡片编辑器会自动改用「照片主色/亮度 + 配方」本地生成 prompt 并提示。")
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(C.mutedLight)
-                    .lineSpacing(2)
+                if showExplanations {
+                    Text("「测试图片理解」会真实调用一次视觉模型并消耗额度；Key 只存本机。未配置或调用失败时，卡片编辑器会自动改用「照片主色/亮度 + 配方」本地生成 prompt 并提示。")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(C.mutedLight)
+                        .lineSpacing(2)
+                }
             }
         }
     }
@@ -333,7 +355,7 @@ struct SettingsView: View {
                     Text(titles[index].0).tag(index)
                 }
             }.pickerStyle(.segmented)
-            if titles.indices.contains(selectedIndex), !titles[selectedIndex].1.isEmpty {
+            if showExplanations, titles.indices.contains(selectedIndex), !titles[selectedIndex].1.isEmpty {
                 Text(titles[selectedIndex].1).font(.caption).foregroundStyle(C.muted)
             }
         }
@@ -448,7 +470,7 @@ struct SettingsView: View {
                 HStack(spacing: 0) {
                     settingsStat(value: "\(store.data.beans.count)", label: "支豆子")
                     settingsDivider
-                    settingsStat(value: "\(store.data.recipes.count)", label: "杯配方")
+                    settingsStat(value: "\(store.data.recipes.count)", label: "条制作记录")
                     settingsDivider
                     settingsStat(value: "\(store.data.customIngredients.count)", label: "个自定义材料")
                 }
@@ -496,10 +518,12 @@ struct SettingsView: View {
                     .buttonStyle(.plain)
                 }
 
-                Text("合并导入不会覆盖已有记录；覆盖恢复会替换本机全部数据；「导入配方」只导入单个离线配方文件。备份文件包含照片，请只发送给你信任的人。")
-                    .font(.system(size: 10))
-                    .foregroundStyle(C.muted)
-                    .lineSpacing(3)
+                if showExplanations {
+                    Text("合并导入不会覆盖已有记录；覆盖恢复会替换本机全部数据；「导入配方」只导入单个离线配方文件。备份文件包含照片，请只发送给你信任的人。")
+                        .font(.system(size: 10))
+                        .foregroundStyle(C.muted)
+                        .lineSpacing(3)
+                }
             }
         }
     }
@@ -533,21 +557,23 @@ struct SettingsView: View {
                     text: "芝士鸡cheeseE"
                 )
                 bilibiliLinkRow
-                aboutLine(
-                    symbol: "lock.shield",
-                    title: "隐私",
-                    text: "所有豆子、配方、材料、图片和设置都保存在本机；只有你主动使用 AI 生成时，才会把你填写的描述与配方信息发送到你配置的 AI 服务。"
-                )
-                aboutLine(
-                    symbol: "photo",
-                    title: "相册",
-                    text: "宣传卡片导出时只会向系统申请「仅添加照片」权限，用于把 PNG 存进相册。"
-                )
-                aboutLine(
-                    symbol: "square.and.arrow.up",
-                    title: "分享",
-                    text: "单杯配方仍可在配方详情页「分享文件」；整库备份 / 迁移已迁移到本页。"
-                )
+                if showExplanations {
+                    aboutLine(
+                        symbol: "lock.shield",
+                        title: "隐私",
+                        text: "所有豆子、配方、材料、图片和设置都保存在本机；只有你主动使用 AI 生成时，才会把你填写的描述与配方信息发送到你配置的 AI 服务。"
+                    )
+                    aboutLine(
+                        symbol: "photo",
+                        title: "相册",
+                        text: "宣传卡片导出时只会向系统申请「仅添加照片」权限，用于把 PNG 存进相册。"
+                    )
+                    aboutLine(
+                        symbol: "square.and.arrow.up",
+                        title: "分享",
+                        text: "单杯配方仍可在配方详情页「分享文件」；整库备份 / 迁移已迁移到本页。"
+                    )
+                }
             }
         }
     }

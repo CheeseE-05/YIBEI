@@ -29,8 +29,8 @@ class BeanRepository(private val context: Context) {
         val loaded = runCatching {
             if (file.exists()) json.decodeFromString(AppState.serializer(), file.readText()) else null
         }.getOrNull()
-        if (loaded != null) return loaded
-        val seed = DemoData.create()
+        if (loaded != null) return loaded.migrated()
+        val seed = DemoData.create().migrated()
         runCatching { writeBlocking(seed) }
         return seed
     }

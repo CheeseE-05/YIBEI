@@ -151,32 +151,74 @@ struct PaperBackground: View {
     }
 }
 
+private struct InsideGlass: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    var insideGlass: Bool {
+        get { self[InsideGlass.self] }
+        set { self[InsideGlass.self] = newValue }
+    }
+}
+
 private struct Lens: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.insideGlass) private var inside
+    @Environment(\.isEnabled) private var enabled
     let radius: CGFloat
     let color: Color
-    let inset: Bool
-    let interactive: Bool
+    enum Kind { case panel, well, button }
+    let kind: Kind
+
+    private var tint: Color? {
+        if color == C.card { return nil }
+        if kind == .well { return color.opacity(0.25) }
+        if kind == .button { return color.opacity(0.36) }
+        if color == C.limeSoft { return color.opacity(0.30) }
+        if color == C.rose { return color.opacity(0.25) }
+        return color.opacity(0.14)
+    }
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         if opaque {
             content.background(color, in: shape).background(C.paper, in: shape)
+        } else if inside && kind != .button {
+            content.background(tint ?? (kind == .well ? C.ink.opacity(0.055) : Color.clear), in: shape)
         } else {
-            content.liquidGlassSurface(in: shape, tint: color == C.card ? nil : color.opacity(inset ? 0.25 : 0.36), interactive: interactive)
+            // Keep one native material per panel. Only small controls need their own lens.
+            content.environment(\.insideGlass, true)
+                .contentShape(shape)
+                .liquidGlassSurface(in: shape, tint: tint, interactive: enabled && kind != .well)
         }
     }
 }
 
+// Bounce the colour of the artwork locally. The material and touch response
+// are still owned by the system; there is no extra glass or gesture layer.
+private struct ArtworkLight: ViewModifier {
+    @Environment(\.insideGlass) private var inside
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    let color: Color
+    func body(content: Content) -> some View {
+        if inside && !opaque {
+            content.shadow(color: color.opacity(0.14), radius: 20, x: 0, y: 0)
+        } else { content }
+    }
+}
+
 extension View {
+    func artworkLight(_ color: Color) -> some View { modifier(ArtworkLight(color: color)) }
+
     func frostPanel(_ radius: CGFloat = 23, color: Color = C.card) -> some View {
-        modifier(Lens(radius: radius, color: color, inset: false, interactive: false))
+        modifier(Lens(radius: radius, color: color, kind: .panel))
     }
     func lensWell(_ radius: CGFloat = 18, color: Color = C.paperSoft) -> some View {
-        modifier(Lens(radius: radius, color: color, inset: true, interactive: false))
+        modifier(Lens(radius: radius, color: color, kind: .well))
     }
     func glassButton(_ color: Color = C.card) -> some View {
-        modifier(Lens(radius: 64, color: color, inset: false, interactive: true))
+        modifier(Lens(radius: 64, color: color, kind: .button))
     }
     func actionCapsule(active: Bool = true) -> some View {
         self.foregroundStyle(active ? C.paper : C.muted)
@@ -275,5 +317,35 @@ struct BottomActionBar<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         content.padding(.horizontal, 20).padding(.vertical, 9)
+    }
+}
+
+// The system supplies Liquid Glass at floating detents and manages the transition
+// to an expanded sheet. Painting the page inside a sheet hides that material.
+extension View {
+    @ViewBuilder
+    func brewSheet(_ height: PresentationDetent) -> some View {
+        let sheet = floatIn(1, lift: 16).presentationDetents([height, .large])
+            .presentationDragIndicator(.visible)
+            .presentationContentInteraction(.scrolls)
+        if #available(iOS 26, *) {
+            sheet.environment(\.insideGlass, true)
+        } else {
+            sheet.presentationBackground(.regularMaterial)
+        }
+    }
+
+    @ViewBuilder
+    func sheetAnchor(_ id: String, in space: Namespace.ID) -> some View {
+        if #available(iOS 26, *) {
+            matchedTransitionSource(id: id, in: space)
+        } else { self }
+    }
+
+    @ViewBuilder
+    func sheetZoom(_ id: String, in space: Namespace.ID) -> some View {
+        if #available(iOS 26, *) {
+            navigationTransition(.zoom(sourceID: id, in: space))
+        } else { self }
     }
 }

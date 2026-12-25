@@ -11,6 +11,8 @@ import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,6 +26,9 @@ import com.brewkin.beanbook.data.IngredientKind
 import com.brewkin.beanbook.data.RecipeLayer
 import com.brewkin.beanbook.ui.theme.BrewColors
 import com.brewkin.beanbook.ui.theme.hexColor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.min
 
@@ -83,29 +88,62 @@ private val profiles = mapOf(
     GlassStyle.LATTE to GlassProfile(R.drawable.crystal_latte, 1.2f, 0f, 1f, floatArrayOf(1f))
 )
 
-private val textures = android.util.LruCache<Int, Bitmap>(4)
+// The only keys are the three fixed skins and the foam stamp.
+private val textures = java.util.concurrent.ConcurrentHashMap<Int, Bitmap>(4)
+private val cupPreviews = java.util.concurrent.ConcurrentHashMap<GlassStyle, Bitmap>(3)
 
 private fun texture(resources: Resources, glass: GlassStyle): Bitmap {
+    if (glass == GlassStyle.LATTE) texture(resources, R.drawable.rosetta)
     return texture(resources, profiles.getValue(glass).asset)
 }
 
-private fun texture(resources: Resources, resId: Int): Bitmap {
-    return textures.get(resId) ?: BitmapFactory.decodeResource(resources, resId).also { textures.put(resId, it) }
+private fun texture(resources: Resources, resId: Int): Bitmap =
+    textures.computeIfAbsent(resId) {
+        BitmapFactory.decodeResource(resources, it).apply { prepareToDraw() }
+    }
+
+internal suspend fun prepareCupTextures(resources: Resources) {
+    withContext(Dispatchers.Default) {
+        GlassStyle.entries.forEach { style ->
+            ensureActive()
+            texture(resources, style)
+        }
+        val height = kotlin.math.ceil(84f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        GlassStyle.entries.forEach { style ->
+            ensureActive()
+            cupPreviews.computeIfAbsent(style) {
+                val skin = texture(resources, it)
+                val h = min(height, skin.height)
+                Bitmap.createScaledBitmap(skin, (skin.width * h / skin.height).coerceAtLeast(1), h, true)
+                    .apply { prepareToDraw() }
+            }
+        }
+    }
 }
 
 @Composable
-fun CupDisplay(layers: List<RecipeLayer>, mixed: Boolean, modifier: Modifier, capacity: Int, glass: GlassStyle) {
+fun CupDisplay(layers: List<RecipeLayer>, mixed: Boolean, modifier: Modifier, capacity: Int, glass: GlassStyle,
+               art: String? = null, preview: Boolean = false) {
     val resources = LocalContext.current.resources
-    val skin = remember(glass, resources) { texture(resources, glass) }
+    val skin = remember(glass, resources, preview) {
+        val thumbnail = if (preview) cupPreviews[glass] else null
+        mutableStateOf(thumbnail ?: textures[profiles.getValue(glass).asset])
+    }
+    if (skin.value == null) {
+        LaunchedEffect(skin) {
+            skin.value = withContext(Dispatchers.Default) { texture(resources, glass) }
+        }
+    }
+    val pattern = remember(art) { decodeFoam(art) }
     Canvas(modifier) {
         drawGlass(drawContext.canvas.nativeCanvas, RectF(0f, 0f, size.width, size.height),
-            resources, layers, mixed, capacity, glass, skin)
+            resources, layers, mixed, capacity, glass, skin.value ?: return@Canvas, pattern)
     }
 }
 
 internal fun drawGlass(
     canvas: NativeCanvas, bounds: RectF, resources: Resources, layers: List<RecipeLayer>, mixed: Boolean,
-    capacity: Int, glass: GlassStyle, skin: Bitmap = texture(resources, glass)
+    capacity: Int, glass: GlassStyle, skin: Bitmap = texture(resources, glass), pattern: Bitmap? = null
 ) {
     val profile = profiles.getValue(glass)
     val height = min(bounds.height(), bounds.width() / profile.aspect)
@@ -119,7 +157,7 @@ internal fun drawGlass(
     canvas.translate(bounds.centerX() - cx, bounds.centerY() - height / 2f)
     if (glass == GlassStyle.LATTE) {
         canvas.drawBitmap(skin, null, RectF(0f, 0f, width, height), paint)
-        drawLatte(canvas, resources, layers, mixed, capacity, width, height, paint)
+        drawLatte(canvas, resources, layers, mixed, capacity, width, height, paint, pattern)
         canvas.restore()
         return
     }
@@ -197,7 +235,7 @@ internal fun drawGlass(
 
 private fun drawLatte(
     canvas: NativeCanvas, resources: Resources, layers: List<RecipeLayer>, mixed: Boolean,
-    capacity: Int, w: Float, h: Float, paint: Paint
+    capacity: Int, w: Float, h: Float, paint: Paint, pattern: Bitmap?
 ) {
     val last = layers.lastOrNull() ?: return
     val ratio = (layers.sumOf { it.grams }.toFloat() / capacity.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -211,7 +249,9 @@ private fun drawLatte(
     canvas.clipPath(Path().apply { addOval(opening, Path.Direction.CW) })
     canvas.clipPath(Path().apply { addOval(liquid, Path.Direction.CW) })
     val ids = layers.map { it.ingredientId }
-    if (ids.any { it in listOf("espresso", "coldbrew") } && ids.any { it in listOf("milk", "oat", "soy", "foam") }) {
+    if (pattern != null) {
+        canvas.drawBitmap(pattern, null, liquid, paint)
+    } else if (ids.any { it in listOf("espresso", "coldbrew") } && ids.any { it in listOf("milk", "oat", "soy", "foam") }) {
         canvas.drawBitmap(texture(resources, R.drawable.rosetta), null, liquid, paint)
     } else {
         val color = if (mixed) blendedColor(layers) else last.colorHex.hexColor()

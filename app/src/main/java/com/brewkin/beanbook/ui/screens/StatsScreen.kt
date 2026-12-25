@@ -1,5 +1,10 @@
 package com.brewkin.beanbook.ui.screens
 
+import com.brewkin.beanbook.ui.components.floatIn
+
+import com.brewkin.beanbook.ui.components.AppSymbol
+import com.brewkin.beanbook.ui.components.Symbol
+
 import com.brewkin.beanbook.ui.components.GlassSegments
 import androidx.compose.foundation.Canvas
 import com.brewkin.beanbook.ui.components.frostPanel
@@ -28,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -107,23 +113,27 @@ fun StatsScreen(
     val range = StatRange.valueOf(rangeName)
     val now = System.currentTimeMillis()
     val threshold = range.days?.let { now - it * 24L * 60L * 60L * 1000L } ?: 0L
-    val cups = state.recipes.filter { it.createdAt >= threshold }.sortedByDescending { it.createdAt }
-    val beanById = state.beans.associateBy { it.id }
-    val profile = flavourProfile(cups, beanById)
-    val average = if (cups.isEmpty()) 0.0 else cups.map { it.rating }.average()
-    val beanIds = cups.mapNotNull { it.beanId }.distinct()
-    val beanUsed = cups.sumOf { it.beanGrams }
-    val beanRanking = beanRanking(cups, beanById)
-    val topIngredients = ingredientRanking(cups)
+    val history = remember(state.recipes) { state.recipes.sortedByDescending { it.createdAt } }
+    val cups = history.takeWhile { it.createdAt >= threshold }
+    val beanById = remember(state.beans) { state.beans.associateBy { it.id } }
+    val profile = remember(cups, beanById) { flavourProfile(cups, beanById) }
+    val average = remember(cups) { if (cups.isEmpty()) 0.0 else cups.map { it.rating }.average() }
+    val beanIds = remember(cups) { cups.mapNotNull { it.beanId }.distinct() }
+    val beanUsed = remember(cups) { cups.sumOf { it.beanGrams } }
+    val beanRanking = remember(cups, beanById) { beanRanking(cups, beanById) }
+    val topIngredients = remember(cups) { ingredientRanking(cups) }
     val previousCount = range.days?.let { days ->
         val previousStart = now - 2L * days * 24L * 60L * 60L * 1000L
         state.recipes.count { it.createdAt in previousStart until threshold }
     }
-    val streak = brewStreak(state.recipes)
-    val monthCups = state.recipes.count {
-        it.createdAt.toLocalDate().let { d ->
-            d.year == LocalDate.now().year && d.monthValue == LocalDate.now().monthValue
-        }
+    val today = LocalDate.now()
+    // All three indicators use the full history, independent of the filter.
+    val daily = remember(state.recipes, today) {
+        state.recipes.groupingBy { it.createdAt.toLocalDate() }.eachCount()
+    }
+    val streak = remember(daily, today) { brewStreak(daily.keys, today) }
+    val monthCups = remember(daily, today) {
+        daily.entries.sumOf { (day, n) -> if (day.year == today.year && day.month == today.month) n else 0 }
     }
 
     LazyColumn(
@@ -131,11 +141,11 @@ fun StatsScreen(
             .fillMaxSize()
             .background(BrewColors.Paper)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 132.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 132.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
         item {
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().floatIn(0, lift = 12f),verticalAlignment=Alignment.CenterVertically) {
                 Text("冲煮统计",Modifier.weight(1f),style=MaterialTheme.typography.displayMedium,color=BrewColors.Ink)
                 com.brewkin.beanbook.ui.components.CircleIconButton(onClick=onOpenSettings,description="设置与数据") {
                     com.brewkin.beanbook.ui.components.SlidersIcon(Modifier.size(18.dp),BrewColors.Ink)
@@ -143,7 +153,7 @@ fun StatsScreen(
             }
         }
         item {
-            GlassSegments(StatRange.entries, range, { it.label }) { rangeName = it.name }
+            GlassSegments(StatRange.entries, range, { it.label }, Modifier.fillMaxWidth().floatIn(1)) { rangeName = it.name }
         }
         item {
             StatsHero(
@@ -158,11 +168,12 @@ fun StatsScreen(
             )
         }
         item {
-            ActivityCard(state.recipes)
+            ActivityCard(daily, today)
         }
         item {
             SectionHeading(
                 title = "风味指纹",
+                modifier = Modifier.floatIn(5, lift = 14f),
                 overline = "TASTE PROFILE",
                 action = null
             )
@@ -173,6 +184,7 @@ fun StatsScreen(
         item {
             SectionHeading(
                 title = "喝得最多的豆",
+                modifier = Modifier.floatIn(5, lift = 14f),
                 overline = "MOST BREWED"
             )
         }
@@ -182,6 +194,7 @@ fun StatsScreen(
         item {
             SectionHeading(
                 title = "烘焙光谱",
+                modifier = Modifier.floatIn(5, lift = 14f),
                 overline = "ROAST SPECTRUM"
             )
         }
@@ -191,6 +204,7 @@ fun StatsScreen(
         item {
             SectionHeading(
                 title = "常驻材料",
+                modifier = Modifier.floatIn(5, lift = 14f),
                 overline = "OFTEN POURED"
             )
         }
@@ -200,6 +214,7 @@ fun StatsScreen(
         item {
             SectionHeading(
                 title = "豆仓现状",
+                modifier = Modifier.floatIn(5, lift = 14f),
                 overline = "INVENTORY"
             )
         }
@@ -232,7 +247,7 @@ private fun SettingsEntryCard(onClick: () -> Unit) {
                     .lens(CircleShape, BrewColors.LimeSoft, true),
                 contentAlignment = Alignment.Center
             ) {
-                Text("⚙", style = MaterialTheme.typography.headlineSmall, color = BrewColors.Forest)
+                AppSymbol(Symbol.Gear, Modifier.size(22.dp), BrewColors.Forest)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -261,14 +276,14 @@ private fun StatsHero(
     onMake: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth().frostPanel(28.dp,BrewColors.Peach).padding(22.dp),
+        Row(Modifier.fillMaxWidth().floatIn(2).frostPanel(28.dp,BrewColors.Peach).padding(22.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                Text("$rangeLabel · 冲煮",color=BrewColors.InkSoft,fontSize=13.sp)
+                Text("$rangeLabel · 冲煮",color=BrewColors.InkSoft,fontSize=13.sp,lineHeight=17.sp)
                 Text("$cups 杯",fontSize=if(cups>999) 28.sp else 42.sp,lineHeight=52.sp,fontWeight=FontWeight.SemiBold,color=BrewColors.Ink,maxLines=1)
                 val delta = cups - (previousCount ?: 0)
                 val change = when { delta==0 -> "持平"; delta>0 -> "+$delta 杯"; else -> "$delta 杯" }
-                Text(if(previousCount==null) "全部记录" else "较上期  $change",fontSize=12.sp,color=BrewColors.Forest)
+                Text(if(previousCount==null) "全部记录" else "较上期  $change",fontSize=12.sp,lineHeight=16.sp,color=BrewColors.Forest)
             }
             Box(Modifier.size(118.dp).padding(6.dp),contentAlignment=Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -282,7 +297,7 @@ private fun StatsHero(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().frostPanel(24.dp,BrewColors.Sky).padding(vertical=8.dp)) {
+        Row(Modifier.fillMaxWidth().floatIn(3).frostPanel(24.dp,BrewColors.Sky).padding(vertical=8.dp)) {
             MetricTile("$beanCount", "用过的豆", Modifier.weight(1f))
             MetricTile("${beanUsed}g", "累计用豆", Modifier.weight(1f))
             MetricTile(if (streak == 0) "—" else "$streak", "连续天数", Modifier.weight(1f))
@@ -301,26 +316,19 @@ private fun MetricTile(value: String, label: String, modifier: Modifier) {
 }
 
 @Composable
-private fun ActivityCard(allRecipes: List<Recipe>) {
-    val today = LocalDate.now()
+private fun ActivityCard(daily: Map<LocalDate, Int>, today: LocalDate) {
     val days = (6 downTo 0).map { today.minusDays(it.toLong()) }
-    val counts = days.map { date -> allRecipes.count { it.createdAt.toLocalDate() == date } }
+    val counts = days.map { date -> daily[date] ?: 0 }
     val max = counts.maxOrNull()?.coerceAtLeast(1) ?: 1
     val total = counts.sum()
-    SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.Card) {
+    SurfaceCard(Modifier.fillMaxWidth().floatIn(4), color = BrewColors.Card) {
         Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         "冲煮节奏",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium, fontSize = 16.sp, lineHeight = 19.sp,
                         color = BrewColors.Ink
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        "最近 7 天 · 每日杯数",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BrewColors.Muted
                     )
                 }
                 Text(
@@ -329,7 +337,7 @@ private fun ActivityCard(allRecipes: List<Recipe>) {
                     color = BrewColors.Forest
                 )
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -338,39 +346,32 @@ private fun ActivityCard(allRecipes: List<Recipe>) {
                 days.forEachIndexed { index, date ->
                     val count = counts[index]
                     val isToday = date == today
-                    val barHeight = if (count == 0) 5.dp else (8 + count.toFloat() / max * 69f).dp
                     Column(
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             if (count == 0) "·" else "$count",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 11.sp),
                             color = if (count == 0) BrewColors.MutedLight else BrewColors.InkSoft
                         )
-                        Spacer(Modifier.height(5.dp))
+                        Spacer(Modifier.height(4.dp))
                         Box(
                             modifier = Modifier.size(25.dp, 77.dp).background(BrewColors.PaperSoft, CircleShape),
                             contentAlignment = Alignment.BottomCenter
                         ) {
-                            Box(
-                                Modifier
-                                    .width(25.dp)
-                                    .height(barHeight)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            count == 0 -> BrewColors.Line
-                                            isToday -> BrewColors.Ink
-                                            else -> BrewColors.Lime
-                                        }
-                                    )
-                            )
+                            if (count > 0) {
+                                val barHeight = (8 + count.toFloat() / max * 69f).dp
+                                Box(
+                                    Modifier.width(25.dp).height(barHeight).clip(CircleShape)
+                                        .background(if (isToday) BrewColors.Ink else BrewColors.Lime)
+                                )
+                            }
                         }
-                        Spacer(Modifier.height(7.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             if (isToday) "今" else weekdayShort(date),
-                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 0.sp),
                             color = if (isToday) BrewColors.Ink else BrewColors.Muted
                         )
                     }
@@ -392,17 +393,11 @@ private fun weekdayShort(date: LocalDate): String = when (date.dayOfWeek.value) 
 
 @Composable
 private fun FlavorCard(profile: FlavorProfile, cups: Int) {
-    SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.Card) {
-        Column(Modifier.padding(18.dp)) {
+    SurfaceCard(Modifier.fillMaxWidth().floatIn(5), color = BrewColors.Card) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("这一阵的味道", style = MaterialTheme.typography.titleMedium, color = BrewColors.Ink)
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        if (cups == 0) "有记录后，会慢慢长成你的口味轮廓。" else "参考各杯的豆子、材料和比例，不评判好坏。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BrewColors.Muted
-                    )
+                    Text("这一阵的味道", style = MaterialTheme.typography.titleMedium, fontSize = 16.sp, lineHeight = 19.sp, color = BrewColors.Ink)
                 }
                 Text(
                     "5 分制",
@@ -410,7 +405,7 @@ private fun FlavorCard(profile: FlavorProfile, cups: Int) {
                     color = BrewColors.MutedLight
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FlavorBubble(
                     label = "酸度",
@@ -449,29 +444,29 @@ private fun FlavorBubble(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(background)
-                .padding(13.dp)
+                .padding(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     label,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium, fontSize = 13.sp, lineHeight = 16.sp,
                     color = BrewColors.Ink
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
                     String.format(Locale.US, "%.1f", value),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium, fontSize = 9.sp, lineHeight = 12.sp,
                     color = BrewColors.InkSoft
                 )
             }
-            Spacer(Modifier.height(11.dp))
+            Spacer(Modifier.height(8.dp))
             FlavorDots(value, 5)
             Spacer(Modifier.height(8.dp))
             Text(
                 note,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, lineHeight = 13.sp,
                 color = BrewColors.InkSoft.copy(alpha = 0.62f)
             )
         }
@@ -480,12 +475,12 @@ private fun FlavorBubble(
 
 @Composable
 private fun FlavorDots(value: Float, max: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         val rounded = value.roundToInt().coerceIn(0, max)
         for (i in 1..max) {
             Box(
                 Modifier
-                    .size(if (i <= rounded) 11.dp else 8.dp)
+                    .size(if (i <= rounded) 10.dp else 7.dp)
                     .clip(CircleShape)
                     .background(if (i <= rounded) BrewColors.Ink else BrewColors.Ink.copy(alpha = 0.13f))
             )
@@ -551,7 +546,7 @@ private fun BeanRankingCard(ranks: List<BeanRank>, cups: Int) {
                             Text(
                                 rank.name,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = BrewColors.InkSolid,
+                                color = BrewColors.Ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -708,12 +703,6 @@ private fun IngredientRankingCard(ranks: List<IngredientRank>) {
                             style = MaterialTheme.typography.titleMedium,
                             color = BrewColors.Ink
                         )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            "按出现的杯数排序，不是克数。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BrewColors.Muted
-                        )
                     }
                     Text(
                         "${ranks.first().count} 次",
@@ -745,7 +734,7 @@ private fun InventoryCard(state: AppState, onSeeBeans: () -> Unit) {
     val total = state.beans.sumOf { it.totalGrams }
     val remaining = state.totalRemaining()
     val ratio = if (total <= 0.0) 0f else (remaining / total).toFloat().coerceIn(0f, 1f)
-    val peak = state.beans.count { it.status() == com.brewkin.beanbook.data.BeanStatus.PEAK }
+    val peak = state.beans.count { it.status() == com.brewkin.beanbook.data.BeanStatus.ACTIVE }
     SurfaceCard(Modifier.fillMaxWidth(), color = BrewColors.Card) {
         Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -765,7 +754,7 @@ private fun InventoryCard(state: AppState, onSeeBeans: () -> Unit) {
                     )
                 }
                 TagPill(
-                    text = if (peak == 0) "暂无最佳赏味" else "$peak 支正当时",
+                    text = if (peak == 0) "暂无冲煮中的豆子" else "$peak 支冲煮中",
                     background = BrewColors.LimeSoft,
                     foreground = BrewColors.Forest,
                     dotColor = BrewColors.Lime
@@ -783,7 +772,7 @@ private fun InventoryCard(state: AppState, onSeeBeans: () -> Unit) {
                     Modifier
                         .fillMaxWidth(ratio)
                         .height(6.dp)
-                        .lens(CircleShape, BrewColors.Lime, true)
+                        .background(BrewColors.Lime, CircleShape)
                 )
             }
             Spacer(Modifier.height(13.dp))
@@ -822,24 +811,13 @@ private fun InventoryCard(state: AppState, onSeeBeans: () -> Unit) {
 
 @Composable
 private fun StatsFooter(cups: Int, monthCups: Int) {
-    Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            if (cups == 0) "从第一杯开始，慢慢有自己的答案。"
-            else "本月 $monthCups 杯 · 数据只留在这台设备上",
-            style = MaterialTheme.typography.bodySmall,
-            color = BrewColors.Muted,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(5.dp))
-        Text(
-            "DRINK SLOWLY · NOTICE MORE",
-            style = MaterialTheme.typography.labelSmall,
-            color = BrewColors.MutedLight
-        )
-    }
+    Text(
+        if (cups == 0) "从第一杯开始，慢慢有自己的答案。" else "本月 $monthCups 杯",
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = BrewColors.Muted,
+        textAlign = TextAlign.Center
+    )
 }
 
 private fun acidNote(value: Float): String = when {
@@ -926,10 +904,8 @@ private fun ingredientRanking(cups: List<Recipe>): List<IngredientRank> {
     return map.values.sortedWith(compareByDescending<IngredientRank> { it.count }.thenBy { it.name })
 }
 
-private fun brewStreak(recipes: List<Recipe>): Int {
-    if (recipes.isEmpty()) return 0
-    val days = recipes.map { it.createdAt.toLocalDate() }.toSet()
-    var cursor = LocalDate.now()
+private fun brewStreak(days: Set<LocalDate>, today: LocalDate): Int {
+    var cursor = today
     if (cursor !in days) cursor = cursor.minusDays(1)
     var streak = 0
     while (cursor in days) {

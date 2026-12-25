@@ -1,14 +1,24 @@
-# 忆杯手记 iOS 2.0 · Build 8
+# 忆杯手记 iOS 2.0 · Build 19
 
 在 Xcode 打开 `ios/BeanBook.xcodeproj` 并选择 `BeanBook` scheme。部署目标为 iOS 17，Bundle ID 为 `com.brewkin.beanbook.ios`。
 
-## 界面
+## 导航与浮层
 
-`RootView.swift` 保留各页独立的导航栈。浏览区使用 `UITabBar`，切页时的滑块和拖动交给系统处理。长按浏览图标通过 `UIContextMenuInteraction` 展开 `UIMenu`。右侧杯标使用带主操作和菜单的 `UIButton`，轻点进入调配，长按展开快捷操作。进入详情和编辑子页时收起底栏。
+`BrewMotion.swift` 负责卡片同步浮入、选杯转场与成杯小票。制作记录持久化成功、确认面板收起后开始播放。详情页测量杯图位置，供小票退场时对齐。支持轻点跳过，并响应系统「减弱动态效果」。
 
-iOS 26 及以上使用系统 `prominentGlass` 按钮、SwiftUI `glassEffect` 卡片和系统菜单。筛选、口感、甜度和随杯卡尺寸等使用 `Picker` 的 `.segmented` 样式。动画、菜单位置、顺序与触感由系统决定。低版本使用系统材质与兼容按钮。请使用 Xcode 26 或以上版本构建。
+`MenuView.swift` 让菜单和调一杯共用双栏网格，第三款饮品从第二行左侧开始排列。
 
-调配页、配方缩略图、详情页和随杯卡中的分层杯图共用 `Components.swift` 中的 `CupCanvasView`。三款杯子按各自比例绘制，液面高度由杯壁截面和当前克重决定。棉纸模板在 `PromoCardView.swift` 中根据杯型和原料匹配手绘插画。插画、图标、杯身和咖啡豆素材位于 `BeanBook/Assets.xcassets`。
+`RootView.swift` 保留各页的独立导航栈。四个浏览图标使用 `UITabBar`。长按时由 `UIContextMenuInteraction` 展开原生菜单，可直接进入两种记录、豆仓操作、菜单管理或设置。橙色杯标是只有轻点操作的 `UIButton`，打开「调一杯」。
+
+系统支持时，卡片和按钮使用 `glassEffect` 与 `Glass.interactive()`，调一杯按钮使用 `prominentGlass`，分段选择使用系统 `Picker`。面板内的大块内容共用系统材质，小按钮可独立响应。评分环、杯图和选中日期在附近投出柔和的颜色。iOS 26 及以上使用系统缩放转场，面板拉到最大时，材质会跟随系统调整。较早系统使用系统材质。系统弹窗、相机、相册及分享仍由系统呈现。
+
+## 数据与图案
+
+长按「今天」选择「查看豆子记录」，按日查看每次使用的豆名和实际克数。点一行可打开对应的咖啡详情。
+
+`Store.swift` 区分保存菜单、制作记录、自由创作和编辑。`Models.swift` 中的 `menu` 和 `recipes` 分别存储配方与历史；冷冻记录保留分包规格 `frozenPack`、实际用量 `beanGrams` 和库存扣量 `stockGrams`。旧备份首次导入会生成独立菜单。
+
+`LatteStudio.swift` 在本机绘制并保存杯面图案。`Components.swift` 的 `CupCanvasView` 用于调配、缩略图、详情和随杯卡。拿铁杯加奶泡后可手动拉花，制作时可沿用或重新绘制。棉纸版杯图优先显示手动拉花，其余根据配方匹配手绘插画。资源位于 `BeanBook/Assets.xcassets`。
 
 ## 构建与运行
 

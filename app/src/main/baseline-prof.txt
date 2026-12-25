@@ -1,0 +1,37 @@
+# Startup and shared UI code exercised by tab and route transitions.
+Lcom/brewkin/beanbook/MainActivity;
+Lcom/brewkin/beanbook/ui/BeanBookAppKt;
+Lcom/brewkin/beanbook/ui/components/BrewMotionKt;
+Lcom/brewkin/beanbook/ui/components/CommonKt;
+Lcom/brewkin/beanbook/ui/components/GlassKt;
+Lcom/brewkin/beanbook/ui/components/GlassRenderer;
+Lcom/brewkin/beanbook/ui/components/GlassShape;
+Lcom/brewkin/beanbook/ui/components/SurfaceOptics;
+Lcom/brewkin/beanbook/ui/screens/HomeScreenKt;
+HSPLcom/brewkin/beanbook/MainActivity**->**(**)**
+HSPLcom/brewkin/beanbook/ui/BeanBookAppKt**->**(**)**
+HSPLcom/brewkin/beanbook/ui/PrimaryScene**->**(**)**
+HSPLcom/brewkin/beanbook/ui/components/Backdrop**->**(**)**
+HSPLcom/brewkin/beanbook/ui/components/BrewMotionKt**->**(**)**
+HSPLcom/brewkin/beanbook/ui/components/CommonKt**->**(**)**
+HSPLcom/brewkin/beanbook/ui/components/GlassKt**->**(**)**
+HSPLcom/brewkin/beanbook/ui/components/GlassRenderer**->**(**)**
+HSPLcom/brewkin/beanbook/ui/components/GlassShape**->**(**)**
+HSPLcom/brewkin/beanbook/ui/components/SurfaceOptics**->**(**)**
+HSPLcom/brewkin/beanbook/ui/components/HyperTabBarKt**->**(**)**
+HSPLcom/brewkin/beanbook/ui/components/LiquidSelectionKt**->**(**)**
+HSPLcom/brewkin/beanbook/ui/components/SelectionMotion**->**(**)**
+HSPLcom/brewkin/beanbook/ui/components/CupArtKt**->**(**)**
+HSPLcom/brewkin/beanbook/ui/screens/HomeScreenKt**->**(**)**
+
+# Secondary routes: precompile their composables, without marking them as startup.
+HPLcom/brewkin/beanbook/ui/components/GlassPanelsKt**->**(**)**
+HPLcom/brewkin/beanbook/ui/screens/BeansScreenKt**->**(**)**
+HPLcom/brewkin/beanbook/ui/screens/BeanDetailScreenKt**->**(**)**
+HPLcom/brewkin/beanbook/ui/screens/BeanEditScreenKt**->**(**)**
+HPLcom/brewkin/beanbook/ui/screens/BeanPhaseKt**->**(**)**
+HPLcom/brewkin/beanbook/ui/screens/BookletScreenKt**->**(**)**
+HPLcom/brewkin/beanbook/ui/screens/MakerScreenKt**->**(**)**
+HPLcom/brewkin/beanbook/ui/screens/StatsScreenKt**->**(**)**
+HPLcom/brewkin/beanbook/ui/screens/SettingsScreenKt**->**(**)**
+HPLcom/brewkin/beanbook/ui/screens/DataScreenKt**->**(**)**

@@ -1,210 +1,231 @@
 import Foundation
 import SwiftUI
 
-private enum MenuFilter: String, CaseIterable, Identifiable, Equatable {
-    case all, month, best
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .all: return "全部"
-        case .month: return "本月"
-        case .best: return "高分"
-        }
-    }
-}
-
 struct MenuView: View {
     @EnvironmentObject private var store: AppStore
-    let onOpenSettings: () -> Void
+    var choosing = false
+    var flight: Namespace.ID? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onOpenRecipe: (String) -> Void
     let onOpenPromoCard: (String) -> Void
-    let onMake: () -> Void
+    let onAdd: () -> Void
+    let onManage: () -> Void
+    let onBrew: (Recipe) -> Void
+    @State private var filter = 0
 
-    @State private var filter: MenuFilter = .all
-
-    private var recipes: [Recipe] {
-        let calendar = Calendar.current
-        return store.recentRecipes.filter { recipe in
-            switch filter {
-            case .all: return true
-            case .month:
-                return calendar.isDate(recipe.createdAt.date, equalTo: Date(), toGranularity: .month)
-            case .best:
-                return recipe.rating >= 4
-            }
+    private var items: [Recipe] {
+        store.data.menu.filter {
+            if filter == 1 { return Calendar.current.isDate($0.createdAt.date, equalTo: Date(), toGranularity: .month) }
+            return filter != 2 || $0.rating >= 4
         }
     }
-
-    private var grouped: [MenuDay] {
-        let calendar = Calendar.current
-        let groups = Dictionary(grouping: recipes) { calendar.startOfDay(for: $0.createdAt.date) }
-        return groups.sorted { $0.key > $1.key }.map {
-            MenuDay(id: $0.key, recipes: $0.value.sorted { $0.createdAt > $1.createdAt })
-        }
-    }
-
-    private var average: Double {
-        guard !store.data.recipes.isEmpty else { return 0 }
-        return Double(store.data.recipes.map(\.rating).reduce(0, +)) / Double(store.data.recipes.count)
-    }
-
-    private var monthCount: Int {
-        let calendar = Calendar.current
-        return store.data.recipes.filter {
-            calendar.isDate($0.createdAt.date, equalTo: Date(), toGranularity: .month)
-        }.count
-    }
-
     var body: some View {
-        AdaptivePage(maxWidth: 920) {
-            VStack(alignment: .leading, spacing: 12) {
-                header
-                summary
-                filters
-                if recipes.isEmpty {
-                    EmptyState(
-                        title: store.data.recipes.isEmpty ? "日记还是空的" : "这个筛选下还没有",
-                        message: store.data.recipes.isEmpty
-                            ? "调好的每一杯都会自动收进这里，像一本慢慢写厚的咖啡日记。"
-                            : "换一个筛选条件，或者去调一杯新的。",
-                        actionTitle: "去调一杯",
-                        action: onMake
-                    )
-                    .frostPanel(28)
-                } else {
-                    ForEach(grouped) { group in
-                        dayHeader(group.id, count: group.recipes.count)
-                        ForEach(group.recipes) { recipe in
-                            VStack(alignment: .leading, spacing: 9) {
-                                Button { onOpenRecipe(recipe.id) } label: { MenuRecipeCard(recipe: recipe) }
-                                    .buttonStyle(.plain)
-                                HStack {
-                                    Text(recipe.dateTitle).font(.mono(11)).foregroundStyle(C.muted)
-                                    Spacer()
-                                    Button { onOpenPromoCard(recipe.id) } label: {
-                                        HStack(spacing: 5) { Image("tasting_pass").resizable().frame(width: 26, height: 26); Text("制作随杯卡") }
-                                            .font(.system(size: 12, weight: .medium)).padding(.horizontal, 12).frame(height: 35)
-                                            .foregroundStyle(C.ink).liquidGlassSurface(in: Capsule(), interactive: true)
-                                    }.buttonStyle(.plain)
-                                }
-                            }.padding(18).frostPanel(27, color: recipe.stirred ? C.peach : C.sky)
-                        }
+        AdaptivePage {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text(choosing ? "调一杯" : "菜单").font(.display(30))
+                    Spacer()
+                    if !choosing {
+                        Menu {
+                            Button("管理菜单", systemImage: "list.bullet", action: onManage)
+                        } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).glassButton() }
+                        .accessibilityLabel("更多")
                     }
-                    footer
+                    Button(action: onAdd) {
+                        Label(choosing ? "自由创作" : "新增菜单", systemImage: "plus")
+                            .font(.system(size: 14, weight: .medium)).padding(.horizontal, 15).frame(height: 44).actionCapsule()
+                    }.buttonStyle(.plain)
+                }.floatIn(0, lift: 12)
+                Text(choosing ? "选择一杯" : "常备配方  /  \(store.data.menu.count) 款")
+                    .font(.subheadline).foregroundStyle(C.inkSoft).floatIn(1, lift: 15)
+                if !choosing {
+                    Picker("筛选菜单", selection: $filter) {
+                        Text("全部").tag(0); Text("本月新增").tag(1); Text("高分").tag(2)
+                    }.pickerStyle(.segmented).floatIn(2)
                 }
-            }
-            .padding(.top, 12)
-        }
-    }
-
-    private var header: some View {
-        HStack {
-            Text("配方日记").font(.display(30)).foregroundStyle(C.ink)
-            Spacer()
-            Button(action: onOpenSettings) {
-                Label("设置与数据", systemImage: "slider.horizontal.3")
-                    .font(.system(size: 13, weight: .medium)).foregroundStyle(C.ink)
-                    .padding(.horizontal, 15).frame(height: 42)
-                    .liquidGlassSurface(in: Capsule(), interactive: true)
-            }.buttonStyle(.plain)
-        }
-    }
-
-    private var summary: some View {
-        let rating = average == 0 ? "—" : String(format: "%.1f", average)
-        return HStack(spacing: 0) {
-            summaryValue("共计", "\(store.data.recipes.count) 杯")
-            summaryValue("本月", "\(monthCount) 杯")
-            summaryValue("均分", rating)
-            summaryValue("咖啡豆", "\(Set(store.data.recipes.compactMap(\.beanId)).count) 支")
-        }.padding(.vertical,14).frostPanel(24,color:C.peach)
-    }
-
-    private func summaryValue(_ name: String, _ value: String) -> some View {
-        VStack(spacing:5) {
-            Text(value).font(.mono(19, weight: .semibold)).foregroundStyle(C.ink).lineLimit(1).minimumScaleFactor(0.65)
-            Text(name).font(.system(size:11)).foregroundStyle(C.inkSoft)
-        }.frame(maxWidth:.infinity)
-    }
-
-    private var filters: some View {
-        Picker("配方筛选", selection: $filter) {
-            ForEach(MenuFilter.allCases) { item in
-                Text(item.label).tag(item)
-            }
-        }.pickerStyle(.segmented)
-    }
-
-    private func dayHeader(_ date: Date, count: Int) -> some View {
-        HStack(spacing: 7) {
-            Text(dayTitle(date))
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(C.inkSoft)
-            Text("\(count) 杯")
-                .font(.mono(9))
-                .foregroundStyle(C.mutedLight)
-            Spacer()
-
-        }
-        .padding(.top, 8)
-    }
-
-    private var footer: some View {
-        VStack(spacing: 5) {
-            Rectangle().fill(C.line).frame(width: 36, height: 1)
-            Text("一杯一杯，慢慢写厚。")
-                .font(.system(size: 11))
-                .foregroundStyle(C.muted)
-            Text("YIBEI · KEEP DRINKING SLOWLY")
-                .font(.mono(8))
-                .foregroundStyle(C.mutedLight)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
-    }
-
-    private func monthTitle() -> String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy · MM"
-        return f.string(from: Date())
-    }
-
-    private func dayTitle(_ date: Date) -> String {
-        let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "今天" }
-        if calendar.isDateInYesterday(date) { return "昨天" }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = "M月d日 EEE"
-        return f.string(from: date)
-    }
-}
-
-private struct MenuRecipeCard: View {
-    let recipe: Recipe
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
-                VStack(alignment:.leading,spacing: 9) {
-                    BeanRating(rating: recipe.rating, size: 13)
-                    Text(recipe.name).font(.display(21)).tracking(-0.5).foregroundStyle(C.ink).lineLimit(2)
-                    Text(recipe.beanName.isEmpty ? "未记豆子" : recipe.beanName)
-                    HStack(spacing: 9) {
-                        Text("\(recipe.totalGrams)g  ·  \(recipe.layers.count) 层").font(.mono(13,weight:.medium))
-                        if let price = recipe.price { Text("¥\(price)").font(.mono(13)).foregroundStyle(C.forest) }
+                if items.isEmpty {
+                    Text(store.data.menu.isEmpty ? (choosing ? "从自由创作开始，完成后也会加入菜单。" : "点「新增菜单」，保存你的第一款配方。") : "没有符合条件的配方。")
+                        .frame(maxWidth: .infinity).padding(24).frostPanel().foregroundStyle(C.inkSoft)
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 12), count: 2), spacing: 14) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        VStack(alignment: .leading, spacing: 9) {
+                            Button { onOpenRecipe(item.id) } label: {
+                                VStack(alignment: .leading, spacing: 7) {
+                                    MiniCupView(layers: item.layers, mixed: item.stirred, capacity: item.resolvedCapacity,
+                                                glass: item.glass, art: item.latteArt).frame(height: 130)
+                                        .cupFlight(item.id, namespace: flight, source: true)
+                                    Text(item.name).font(.display(17)).lineLimit(1).minimumScaleFactor(0.85)
+                                    Text(item.beanName.isEmpty ? "不记豆子" : "\(item.beanName) · \(item.beanGrams) g")
+                                        .font(.caption).lineLimit(1).truncationMode(.middle).foregroundStyle(C.inkSoft)
+                                    HStack {
+                                        Text("\(item.totalGrams) g")
+                                        Spacer()
+                                        if let price = item.price { Text("¥\(price)") }
+                                    }.font(.mono(12)).foregroundStyle(C.forest)
+                                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            if !choosing {
+                                HStack(spacing: 10) {
+                                    Button("制作") { onBrew(item) }.frame(maxWidth: .infinity).frame(height: 44).actionCapsule()
+                                    Button { onOpenPromoCard(item.id) } label: {
+                                        Image(systemName: "rectangle.on.rectangle").frame(width: 44, height: 44).glassButton()
+                                    }.accessibilityLabel("制作随杯卡")
+                                }.buttonStyle(.plain).font(.subheadline)
+                            }
+                        }.padding(12).frame(maxWidth: .infinity).frostPanel(25, color: item.stirred ? C.peach : C.card)
+                            .floatIn(2 + index, from: index.isMultiple(of: 2) ? -1 : 1, lift: 38)
+                            .transition(.scale(scale: 0.94).combined(with: .opacity))
                     }
-                    RatioRibbon(layers:recipe.layers)
-                    Text(recipe.layers.map(\.name).joined(separator:" / ")).lineLimit(2)
-                }.frame(maxWidth:.infinity,alignment:.leading).font(.system(size:12)).foregroundStyle(C.inkSoft)
-                MiniCupView(layers:recipe.layers,mixed:recipe.stirred,capacity:recipe.resolvedCapacity,glass:recipe.glass)
-                    .frame(width:112,height:140).shadow(color:.black.opacity(0.15), radius:9,y:7)
-            }
-            if !recipe.notes.isEmpty { Text(recipe.notes).font(.system(size: 13)).foregroundStyle(C.inkSoft).lineLimit(2) }
-        }.contentShape(Rectangle())
+                }
+            }.foregroundStyle(C.ink).padding(.top, 12)
+                .animation(reduceMotion ? nil : .spring(duration: 0.37, bounce: 0.09), value: filter)
+        }
     }
 }
 
-private struct MenuDay: Identifiable {
-    let id: Date
-    let recipes: [Recipe]
+struct ManageMenu: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let edit: (Recipe) -> Void
+    @State private var remove: Recipe?
+
+    var body: some View {
+        AdaptivePage {
+            VStack(spacing: 15) {
+                JournalHeader(title: "管理菜单", back: { dismiss() })
+                if store.data.menu.isEmpty { Text("菜单里还没有配方").foregroundStyle(C.muted) }
+                ForEach(store.data.menu) { item in
+                    HStack {
+                        Text(item.name).font(.headline)
+                        Spacer()
+                        Button("编辑") { edit(item) }.padding(12).glassButton()
+                        Button("移除", role: .destructive) { remove = item }.padding(12).glassButton()
+                    }.padding(14).frostPanel()
+                }
+            }.padding(.top, 12)
+        }.alert("从菜单移除这款配方？", isPresented: Binding(get: { remove != nil }, set: { if !$0 { remove = nil } })) {
+            Button("移除", role: .destructive) { if let remove { store.deleteRecipe(remove) } }
+            Button("取消", role: .cancel) {}
+        } message: { Text("咖啡记录、豆子记录和库存不变。") }
+    }
+}
+
+struct JournalHeader: View {
+    let title: String
+    let back: () -> Void
+    var body: some View {
+        HStack {
+            RoundIconButton(systemName: "chevron.left", accessibilityLabel: "返回", action: back)
+            Text(title).font(.display(23)).foregroundStyle(C.ink)
+            Spacer()
+        }
+    }
+}
+
+struct HistoryView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let beans: Bool
+    let open: (String) -> Void
+    @State private var selected = Calendar.current.startOfDay(for: Date())
+    @State private var month = false
+    private var cal: Calendar {
+        var c = Calendar(identifier: .gregorian); c.firstWeekday = 2; return c
+    }
+    private var groups: [Date: [Recipe]] {
+        Dictionary(grouping: store.recentRecipes.filter {
+            !beans || ($0.beanGrams > 0 && !$0.beanName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }) {
+            cal.startOfDay(for: $0.createdAt.date)
+        }
+    }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var forward = true
+    private func move(_ direction: Int) {
+        forward = direction > 0
+        let date = cal.date(byAdding: month ? .month : .weekOfYear, value: direction, to: selected) ?? selected
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.07)) {
+            selected = min(date, cal.startOfDay(for: Date()))
+        }
+    }
+    private var days: [Date] {
+        let first = month ? cal.dateInterval(of: .month, for: selected)!.start : selected
+        let offset = (cal.component(.weekday, from: first) + 5) % 7
+        let count = month ? ((offset + cal.range(of: .day, in: .month, for: first)!.count + 6) / 7) * 7 : 7
+        return (0..<count).compactMap { cal.date(byAdding: .day, value: $0 - offset, to: first) }
+    }
+    var body: some View {
+        let entries = groups
+        return AdaptivePage {
+            VStack(alignment: .leading, spacing: 16) {
+                JournalHeader(title: beans ? "豆子记录" : "咖啡记录", back: { dismiss() })
+                HStack {
+                    Button { move(-1) } label: { Image(systemName: "chevron.left").frame(width: 33,height: 40) }.accessibilityLabel("上一页")
+                    Text("\(String(cal.component(.year, from: selected))) 年 \(cal.component(.month, from: selected)) 月").font(.headline)
+                    Button { move(1) } label: { Image(systemName: "chevron.right").frame(width: 33,height: 40) }
+                        .disabled(cal.isDate(selected, equalTo: Date(), toGranularity: month ? .month : .weekOfYear)).accessibilityLabel("下一页")
+                    Spacer()
+                    Picker("日历", selection: $month) {
+                        Text("周").tag(false); Text("月").tag(true)
+                    }.pickerStyle(.segmented).frame(width: 105)
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 5) {
+                    ForEach(Array("一二三四五六日"), id: \.self) { Text(String($0)).font(.caption).foregroundStyle(C.muted) }
+                    ForEach(days, id: \.self) { date in
+                        let chosen = cal.isDate(selected, inSameDayAs: date)
+                        Button { selected = date } label: {
+                            VStack(spacing: 4) {
+                                Text("\(cal.component(.day, from: date))").font(.mono(15))
+                                Circle().fill(entries[date] == nil ? Color.clear : chosen ? .white : C.lime).frame(width: 5, height: 5)
+                            }.frame(maxWidth: .infinity).frame(height: 44)
+                                .foregroundStyle(chosen ? .white : C.ink)
+                                .background {
+                                    if chosen {
+                                        let accent = Color(hex: "DF6228")
+                                        Capsule().fill(accent).artworkLight(accent)
+                                    }
+                                }
+                        }.buttonStyle(.plain).disabled(date > Date()).opacity(date > Date() ? 0.28 : 1)
+                            .accessibilityLabel("\(date.dayLabel)，\(entries[date]?.count ?? 0) 条")
+                    }
+                }.id(days.first)
+                    .transition(reduceMotion ? .opacity : .asymmetric(
+                        insertion: .offset(x: forward ? 46 : -46).combined(with: .opacity),
+                        removal: .offset(x: forward ? -38 : 38).combined(with: .opacity)))
+                    .padding(12).frostPanel(25).floatIn(1)
+                HStack {
+                    Text(selected.dayLabel).font(.display(18))
+                    Spacer()
+                    Button("今天") { selected = cal.startOfDay(for: Date()) }.font(.subheadline).foregroundStyle(C.limeDeep)
+                }
+                if entries[selected] == nil {
+                    Text("这一天还没有记录").frame(maxWidth: .infinity).padding(25).frostPanel().foregroundStyle(C.muted)
+                }
+                ForEach(Array((entries[selected] ?? []).enumerated()), id: \.element.id) { index, cup in
+                    Button { open(cup.id) } label: {
+                        HStack {
+                            if beans {
+                                Text(cup.beanName).font(.headline).multilineTextAlignment(.leading)
+                                Spacer(minLength: 0)
+                                Text("\(cup.beanGrams) g").font(.headline.bold()).monospacedDigit().fixedSize()
+                            } else {
+                                MiniCupView(layers: cup.layers, mixed: cup.stirred, capacity: cup.resolvedCapacity,
+                                            glass: cup.glass, art: cup.latteArt).frame(width: 64, height: 76)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(cup.name).font(.headline)
+                                    Text(cup.layers.map { "\($0.name) \($0.grams)g" }.joined(separator: " · "))
+                                        .font(.caption).foregroundStyle(C.inkSoft)
+                                }
+                                Spacer()
+                                Text(cup.createdAt.date, style: .time).font(.caption2).foregroundStyle(C.muted)
+                            }
+                        }.padding(beans ? 18 : 13).frostPanel(24)
+                            .contentShape(RoundedRectangle(cornerRadius: 24)).floatIn(2 + index)
+                    }.buttonStyle(.plain)
+                }
+            }.padding(.top, 12).foregroundStyle(C.ink)
+                .animation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.09), value: month)
+        }
+    }
 }

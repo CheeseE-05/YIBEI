@@ -15,7 +15,8 @@ sources = ['app/src', 'gradle', 'ios/BeanBook', 'ios/BeanBook.xcodeproj',
 files = [Path(name) for name in ['README.md', '.gitignore', 'THIRD_PARTY_NOTICES.txt',
     'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat',
     'app/build.gradle.kts', 'ios/.gitignore', 'ios/README-IOS.md', 'docs/RELEASE-2.0.md',
-    'tools/package-github.sh', 'tools/package-release.sh']]
+    'docs/performance/scroll-54.csv', 'docs/performance/device-60.csv',
+    'tools/measure-scroll.py', 'tools/package-github.sh', 'tools/package-release.sh']]
 if Path('app/proguard-rules.pro').is_file():
     files.append(Path('app/proguard-rules.pro'))
 for folder in sources:

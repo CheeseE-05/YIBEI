@@ -303,11 +303,40 @@ private struct GlassProfile {
     }
 }
 
+// Capacity previews are only 80 pt tall. Keep full-size assets for the main
+// cup and exported artwork; the sheet can reuse its own decoded thumbnails.
+enum CupPreviews {
+    private static let cache = NSCache<NSString, UIImage>()
+
+    static func prepare() async {
+        await Task.detached(priority: .utility) {
+            for name in GlassStyle.allCases.map({ "crystal_" + $0.rawValue }) + ["rosetta"] {
+                let key = name as NSString
+                guard cache.object(forKey: key) == nil else { continue }
+                if let preview = UIImage(named: name)?.preparingThumbnail(of: CGSize(width: 288, height: 240)) {
+                    cache.setObject(preview, forKey: key)
+                }
+            }
+        }.value
+    }
+
+    static func image(_ name: String) -> Image {
+        if let preview = cache.object(forKey: name as NSString) { return Image(uiImage: preview) }
+        return Image(decorative: name)
+    }
+}
+
 struct CupCanvasView: View {
     let layers: [RecipeLayer]
     let mixed: Bool
     var capacity: Int = CUP_CAPACITY
     var glass: GlassStyle = .tulip
+    var art: String? = nil
+    var isPreview = false
+
+    private func asset(_ name: String) -> Image {
+        isPreview ? CupPreviews.image(name) : Image(decorative: name)
+    }
 
     var body: some View {
         let profile = GlassProfile.profile(for: glass)
@@ -318,7 +347,7 @@ struct CupCanvasView: View {
                     drawLatte(in: &context, size: size)
                 } else {
                     drawDrink(in: &context, size: size, profile: profile)
-                    context.draw(Image(decorative: "crystal_" + glass.rawValue), in: CGRect(origin: .zero, size: size))
+                    context.draw(asset("crystal_" + glass.rawValue), in: CGRect(origin: .zero, size: size))
                 }
             }
             .frame(width: height * profile.aspect, height: height)
@@ -327,7 +356,7 @@ struct CupCanvasView: View {
     }
 
     private func drawLatte(in context: inout GraphicsContext, size: CGSize) {
-        context.draw(Image(decorative: "crystal_latte"), in: CGRect(origin: .zero, size: size))
+        context.draw(asset("crystal_latte"), in: CGRect(origin: .zero, size: size))
         guard let last = layers.last else { return }
         let ratio = min(1, CGFloat(layers.reduce(0) { $0 + $1.grams }) / CGFloat(max(1, capacity)))
         guard ratio > 0 else { return }
@@ -341,8 +370,10 @@ struct CupCanvasView: View {
         context.clip(to: Path(ellipseIn: opening))
         let surface = Path(ellipseIn: liquid)
         context.clip(to: surface)
-        if latte {
-            context.draw(Image(decorative: "rosetta"), in: liquid)
+        if let image = FoamSurface.decode(art) {
+            context.draw(Image(uiImage: image), in: liquid)
+        } else if latte {
+            context.draw(asset("rosetta"), in: liquid)
         } else {
             let color = mixed ? mixedColor() : Color(hex: last.colorHex)
             context.fill(surface, with: .color(color.opacity(last.alpha)))
@@ -470,9 +501,11 @@ struct MiniCupView: View {
     var mixed: Bool = false
     let capacity: Int
     let glass: GlassStyle
+    var art: String? = nil
 
     var body: some View {
-        CupCanvasView(layers: layers, mixed: mixed, capacity: capacity, glass: glass)
+        CupCanvasView(layers: layers, mixed: mixed, capacity: capacity, glass: glass, art: art)
+            .artworkLight(layers.isEmpty ? .clear : Color.blend(layers.map { (Color(hex: $0.colorHex), Double($0.grams)) }))
     }
 }
 

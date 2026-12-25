@@ -97,7 +97,12 @@ data class Bean(
     val imagePath: String? = null,
     val note: String = "",
     val createdAt: Long = System.currentTimeMillis(),
-    val lastUsedAt: Long = 0L
+    val lastUsedAt: Long = 0L,
+    val phase: String? = null,
+    val frozenAt: Long? = null,
+    val thawedAt: Long? = null,
+    val pausedDays: Int = 0,
+    val packGrams: Int = 18
 ) {
     val displayOrigin: String
         get() = origin.ifBlank { "未记录产地" }
@@ -237,7 +242,10 @@ data class Recipe(
     /** 1.3：该配方的随杯卡配置；旧数据为 null。 */
     val card: RecipeCardConfig? = null,
     val cupCapacity: Int? = null,
-    val glassStyle: String? = null
+    val glassStyle: String? = null,
+    val stockGrams: Double? = null,
+    val frozenPack: Int? = null,
+    val latteArt: String? = null
 ) {
     val glass: GlassStyle get() = GlassStyle.from(glassStyle)
     val resolvedCapacity: Int get() = maxOf(totalGrams, cupCapacity?.takeIf { it in cupRange } ?: CUP_CAPACITY)
@@ -250,12 +258,21 @@ data class Recipe(
 @Serializable
 data class AppState(
     val schemaVersion: Int = 1,
+    val menu: List<Recipe> = emptyList(),
     val beans: List<Bean> = emptyList(),
     val recipes: List<Recipe> = emptyList(),
     val customIngredients: List<CustomIngredient> = emptyList()
 ) {
     fun beanById(id: String?): Bean? = beans.firstOrNull { it.id == id }
-    fun recipeById(id: String?): Recipe? = recipes.firstOrNull { it.id == id }
+    fun recipeById(id: String?): Recipe? = recipes.firstOrNull { it.id == id } ?: menu.firstOrNull { it.id == id }
+    fun migrated(): AppState = if (schemaVersion >= 2) this else copy(
+        schemaVersion = 2,
+        menu = recipes.sortedByDescending { it.createdAt }.map { it.copy(id = "menu-" + it.id) }
+    )
+    fun changeRecipe(id: String, update: (Recipe) -> Recipe): AppState {
+        fun change(r: Recipe) = if (r.id == id) update(r) else r
+        return copy(menu = menu.map(::change), recipes = recipes.map(::change))
+    }
     fun recentBeans(limit: Int = 4): List<Bean> =
         beans.sortedWith(compareByDescending<Bean> { it.lastUsedAt }.thenByDescending { it.createdAt }).take(limit)
 
@@ -267,39 +284,57 @@ data class AppState(
 
 enum class BeanStatus(val label: String, val bgHex: String, val inkHex: String) {
     RESTING("养豆中", "#F3E8BE", "#6E5B22"),
-    PEAK("最佳赏味期", "#E7F0C7", "#536A1A"),
-    STABLE("风味稳定", "#DDE9EE", "#3E5E6A"),
-    FADING("风味衰退期", "#F0DED7", "#7A4A37"),
+    ACTIVE("冲煮中", "#E7F0C7", "#536A1A"),
     FROZEN("冷冻中", "#DCE7F2", "#3D5873")
 }
 
-fun Bean.status(now: Long = System.currentTimeMillis()): BeanStatus {
-    if (storage == Storage.FREEZER) return BeanStatus.FROZEN
-    val zone = ZoneId.systemDefault()
-    val roastDay = Instant.ofEpochMilli(roastDate).atZone(zone).toLocalDate()
-    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-    val days = ChronoUnit.DAYS.between(roastDay, today).toInt()
-    return when {
-        days < 4 -> BeanStatus.RESTING
-        days <= 30 -> BeanStatus.PEAK
-        days <= 45 -> BeanStatus.STABLE
-        else -> BeanStatus.FADING
-    }
+fun Bean.status(): BeanStatus = when {
+    storage == Storage.FREEZER -> BeanStatus.FROZEN
+    phase == "ACTIVE" || (phase == null && (lastUsedAt > 0 || openedAt > roastDate)) -> BeanStatus.ACTIVE
+    else -> BeanStatus.RESTING
 }
 
+private fun daysApart(start: Long, end: Long): Int {
+    val zone = ZoneId.systemDefault()
+    return ChronoUnit.DAYS.between(Instant.ofEpochMilli(start).atZone(zone).toLocalDate(),
+        Instant.ofEpochMilli(end).atZone(zone).toLocalDate()).toInt().coerceAtLeast(0)
+}
+
+val Bean.freezeStart get() = maxOf(frozenAt ?: createdAt, roastDate)
+val Bean.bagSize get() = packGrams.coerceIn(1, 999)
 fun Bean.ageDays(now: Long = System.currentTimeMillis()): Int {
-    val zone = ZoneId.systemDefault()
-    val roastDay = Instant.ofEpochMilli(roastDate).atZone(zone).toLocalDate()
-    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-    return ChronoUnit.DAYS.between(roastDay, today).toInt().coerceAtLeast(0)
+    val end = if (status() == BeanStatus.FROZEN) minOf(now, freezeStart) else now
+    return (daysApart(roastDate, end) - pausedDays).coerceAtLeast(0)
 }
 
-fun Bean.peakHint(now: Long = System.currentTimeMillis()): String = when (status(now)) {
-    BeanStatus.RESTING -> "再养 ${(4 - ageDays(now)).coerceAtLeast(1)} 天"
-    BeanStatus.PEAK -> "第 ${ageDays(now)} 天 · 正好喝"
-    BeanStatus.STABLE -> "第 ${ageDays(now)} 天 · 尽快喝完"
-    BeanStatus.FADING -> "已开 ${ageDays(now)} 天"
-    BeanStatus.FROZEN -> "冷冻保存"
+fun Bean.withStatus(next: BeanStatus, date: Long, grams: Int, place: Storage = storage): Bean {
+    val thawing = status() == BeanStatus.FROZEN && next != BeanStatus.FROZEN
+    val since = maxOf(date, roastDate, thawedAt ?: 0L, if (thawing) freezeStart else 0L)
+    return copy(phase = next.name, packGrams = grams.coerceIn(1, 999),
+        storage = if (next == BeanStatus.FROZEN) Storage.FREEZER else place.takeUnless { it == Storage.FREEZER } ?: Storage.ROOM,
+        openedAt = if (next == BeanStatus.ACTIVE) since else openedAt,
+        frozenAt = if (next == BeanStatus.FROZEN) since else null,
+        thawedAt = if (thawing) since else thawedAt,
+        pausedDays = pausedDays + if (thawing) daysApart(freezeStart, since) else 0)
+}
+
+fun Bean.stockCost(grams: Int): Double {
+    if (grams <= 0) return 0.0
+    if (status() != BeanStatus.FROZEN || grams > remainingGrams) return grams.toDouble()
+    // Full bags first. The last, smaller bag contains only the actual remainder.
+    return minOf(remainingGrams, kotlin.math.ceil(grams.toDouble() / bagSize) * bagSize)
+}
+
+fun Bean.packSummary(): String {
+    val n = (remainingGrams / bagSize).toInt()
+    val tail = remainingGrams - n * bagSize
+    return "$n 袋 × $bagSize g" + if (tail > .0001) " · 尾袋 ${java.math.BigDecimal.valueOf(tail).stripTrailingZeros().toPlainString()} g" else ""
+}
+
+fun Bean.ageHint(): String = when (status()) {
+    BeanStatus.RESTING -> "烘焙后 ${ageDays()} 天"
+    BeanStatus.ACTIVE -> "烘焙后 ${ageDays()} 天 · 已开袋"
+    BeanStatus.FROZEN -> "烘焙后 ${ageDays()} 天 · 已暂停"
 }
 
 fun Recipe.periodLabel(): String {

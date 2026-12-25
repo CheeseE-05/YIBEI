@@ -26,7 +26,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -37,6 +41,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -94,8 +102,8 @@ fun CircleIconButton(
     Box(
         modifier = modifier
             .size(size)
-            .lens(CircleShape, if (background == Color.Transparent) BrewColors.Card else background, raised = true, edge = border)
-            .clickable(onClick = onClick)
+            .lens(CircleShape, if (background == Color.Transparent) BrewColors.Card else background, raised = true, edge = border, control = true)
+            .softClickable(onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
     ) {
@@ -114,8 +122,8 @@ fun PrimaryButton(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(52.dp).lens(CircleShape, if (enabled) BrewColors.Ink else BrewColors.LineSoft, true),
-        shape = CircleShape,
+        modifier = modifier.height(52.dp).lens(CircleShape, if (enabled) BrewColors.Ink else BrewColors.LineSoft, true, control = true),
+        shape = GlassCapsule,
         color = Color.Transparent,
         contentColor = if (enabled) BrewColors.PaperSoft else BrewColors.Muted,
         shadowElevation = 0.dp
@@ -146,8 +154,8 @@ fun SecondaryButton(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(52.dp).lens(CircleShape, raised = true),
-        shape = CircleShape,
+        modifier = modifier.height(52.dp).lens(CircleShape, raised = true, control = true),
+        shape = GlassCapsule,
         color = Color.Transparent,
         contentColor = BrewColors.Ink
     ) {
@@ -171,7 +179,7 @@ fun TagPill(
 ) {
     Row(
         modifier = modifier
-            .lens(CircleShape, background)
+            .background(background, CircleShape)
             .padding(horizontal = 11.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -198,8 +206,8 @@ fun SmallChoice(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.lens(CircleShape, if (selected) BrewColors.LimeSoft else BrewColors.Card, true),
-        shape = CircleShape,
+        modifier = modifier.lens(CircleShape, if (selected) BrewColors.LimeSoft else BrewColors.Card, true, control = true),
+        shape = GlassCapsule,
         color = Color.Transparent
     ) {
         Text(
@@ -278,7 +286,7 @@ fun BrewTextField(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .lens(RoundedCornerShape(18.dp), BrewColors.PaperSoft.copy(alpha = .55f))
+            .background(BrewColors.Ink.copy(alpha = .055f), RoundedCornerShape(18.dp))
             .padding(horizontal = 15.dp, vertical = 9.dp)
     ) {
         Text(
@@ -319,18 +327,37 @@ fun BrewTextField(
 }
 
 fun Modifier.lens(shape: Shape, color: Color = BrewColors.Card, raised: Boolean = false,
-                  edge: BorderStroke? = null): Modifier {
-    val layer = if (raised) shadow(8.dp, shape, clip = false,
-        ambientColor = Color.Black.copy(alpha = .10f), spotColor = Color.Black.copy(alpha = .15f)) else this
-    return layer.clip(shape).glassPlate(shape, color).then(if (edge != null) Modifier.border(edge, shape) else Modifier)
-}
+                  edge: BorderStroke? = null, control: Boolean = false): Modifier =
+    glassPlate(shape, color, raised = raised, control = control)
+        .then(if (edge != null) Modifier.border(edge, shape) else Modifier)
 
 fun Modifier.frostPanel(radius: Dp = 23.dp, color: Color = BrewColors.Card,
                         edge: BorderStroke? = null): Modifier =
-    lens(RoundedCornerShape(radius), color, raised = true, edge = edge)
+    lens(GlassShape(radius), color, raised = true, edge = edge)
 
-fun Modifier.readingWindow(hasActions: Boolean): Modifier = statusBarsPadding().navigationBarsPadding()
-    .padding(top = 62.dp, bottom = if (hasActions) 70.dp else 0.dp)
+// Form sections contain input connections and chip grids. Let lazy prefetch
+// prepare the next section in idle frame time and retain the previous section
+// for short reverse drags without composing the entire form up front.
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun rememberFormScroll(): LazyListState {
+    val window = remember { LazyLayoutCacheWindow(ahead = 180.dp, behind = 120.dp) }
+    return rememberLazyListState(cacheWindow = window)
+}
+
+// Keep the viewport behind floating controls. The clearance travels with the
+// last list item instead of clipping the entire list above the buttons.
+@Composable
+fun Modifier.readingWindow(hasActions: Boolean): Modifier {
+    val viewport = statusBarsPadding().padding(top = 62.dp)
+    if (!hasActions) return viewport.navigationBarsPadding()
+    val scene = LocalActionScene.current ?: return viewport
+    return viewport.hazeSource(scene, zIndex = 1f)
+}
+
+@Composable
+internal fun actionClearance(height: Dp = 70.dp): Dp =
+    height + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
 @Composable
 fun SurfaceCard(
@@ -340,14 +367,16 @@ fun SurfaceCard(
     border: BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(modifier.frostPanel(radius, color, border), content = content)
+    Column(modifier.frostPanel(radius, color, border)) {
+        CompositionLocalProvider(LocalInsideSurface provides true) { content() }
+    }
 }
 
 @Composable
 fun StatusTag(status: BeanStatus, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
-            .lens(CircleShape, status.bgHex.hexColor())
+            .background(status.bgHex.hexColor(), CircleShape)
             .padding(horizontal = 9.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -378,8 +407,7 @@ fun BeanArtwork(
     val status = bean.status()
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(radius))
-            .then(if (bare) Modifier else Modifier.glassPlate(RoundedCornerShape(radius),status.bgHex.hexColor())),
+            .then(if (bare) Modifier.clip(GlassShape(radius)) else Modifier.glassPlate(GlassShape(radius),status.bgHex.hexColor())),
         contentAlignment = Alignment.Center
     ) {
         if (imageFile != null) {
@@ -429,7 +457,9 @@ fun RatingBeans(
                     ) { onRating(i) }
                 } else Modifier
             ) {
-                BeanRatingGlyph(
+                if (onRating != null) AppSymbol(if (i <= rating) Symbol.LeafFill else Symbol.Leaf,
+                    Modifier.size(20.dp), filledColor, "$i 分")
+                else BeanRatingGlyph(
                     modifier = Modifier.size(17.dp),
                     color = filledColor,
                     filled = i <= rating
@@ -461,8 +491,10 @@ fun MetaRow(
     ) { content() }
 }
 
+// The glass plate already supplies contact light. A second platform ripple
+// would keep issuing RenderThread frames during the destination transition.
 fun Modifier.softClickable(onClick: () -> Unit): Modifier = clickable(
-    interactionSource = MutableInteractionSource(),
+    interactionSource = null,
     indication = null,
     onClick = onClick
 )

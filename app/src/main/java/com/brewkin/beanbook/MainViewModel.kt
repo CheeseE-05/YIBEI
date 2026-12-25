@@ -5,6 +5,10 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.brewkin.beanbook.data.AppState
+import com.brewkin.beanbook.data.BeanStatus
+import com.brewkin.beanbook.data.bagSize
+import com.brewkin.beanbook.data.status
+import com.brewkin.beanbook.data.stockCost
 import com.brewkin.beanbook.data.BackupManager
 import com.brewkin.beanbook.data.Bean
 import com.brewkin.beanbook.data.BeanRepository
@@ -29,13 +33,21 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
+enum class BrewMode { CHOOSE, MENU, BREW, BOTH, EDIT }
+
 data class MakerDraft(
+    val mode: BrewMode = BrewMode.CHOOSE,
+    val source: Recipe? = null,
+    val dose: Int = 15,
+    val latteArt: String? = null,
     val layers: List<RecipeLayer> = emptyList(),
     val beanId: String? = null,
     val stirred: Boolean = false,
     val capacity: Int = CUP_CAPACITY,
     val glass: GlassStyle = GlassStyle.TULIP
 ) {
+    val canDraw get() = glass == GlassStyle.LATTE && layers.any { it.kind == com.brewkin.beanbook.data.IngredientKind.FOAM }
+    val artwork get() = latteArt.takeIf { canDraw }
     val totalGrams: Int get() = layers.sumOf { it.grams }
     val remaining: Int get() = (capacity - totalGrams).coerceAtLeast(0)
     val isEmpty: Boolean get() = layers.isEmpty()
@@ -56,16 +68,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun preferredGlass() = GlassStyle.from(cupPrefs.getString("glassStyle", null))
 
     private val _draft = MutableStateFlow(
-        MakerDraft(beanId = repository.state.value.recentBeans(1).firstOrNull()?.id, capacity = preferredCapacity(), glass = preferredGlass())
+        MakerDraft(capacity = preferredCapacity(), glass = preferredGlass())
     )
     val draft: StateFlow<MakerDraft> = _draft.asStateFlow()
 
     /** 当前正在编辑的配方；非 null 时 Maker 处于「修改配方」态，保存会更新它而不是新增。 */
     private val _editingRecipe = MutableStateFlow<Recipe?>(null)
     val editingRecipe: StateFlow<Recipe?> = _editingRecipe.asStateFlow()
-
-    /** 进入编辑前那一杯的草稿，「取消编辑」时原样恢复。 */
-    private var draftBeforeEditing: MakerDraft? = null
 
     fun beanImageFile(path: String?) = repository.beanImageFile(path)
 
@@ -100,7 +109,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearCup() {
-        _draft.update { it.copy(layers = emptyList(), stirred = false) }
+        _draft.update { it.copy(layers = emptyList(), stirred = false, latteArt = null) }
     }
 
     fun toggleStir() {
@@ -110,13 +119,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setCup(grams: Int, glass: GlassStyle) {
         if (grams !in cupRange || grams < _draft.value.totalGrams) return
         _draft.update { it.copy(capacity = grams, glass = glass) }
-        if (_editingRecipe.value == null) {
+        if (_editingRecipe.value == null && _draft.value.mode != BrewMode.BREW) {
             cupPrefs.edit().putInt("cupCapacityGrams", grams).putString("glassStyle", glass.id).apply()
         }
     }
 
+    fun setDose(grams: Int) {
+        if (grams in 1..999) _draft.update { it.copy(dose = grams) }
+    }
+
     fun selectBean(beanId: String?) {
-        _draft.update { it.copy(beanId = beanId) }
+        _draft.update { it.copy(beanId = beanId, dose = it.dose.takeIf { n -> n > 0 } ?: 15) }
     }
 
     fun editLayer(index: Int, grams: Int) {
@@ -137,52 +150,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun loadIntoMaker(recipe: Recipe) {
-        // 「再调一杯」是明确的另起一杯，退出任何编辑态（不恢复编辑前的草稿）。
-        clearEditingSession()
-        _draft.value = MakerDraft(
-            layers = recipe.layers,
-            beanId = recipe.beanId,
-            stirred = recipe.stirred,
-            capacity = recipe.resolvedCapacity,
-            glass = recipe.glass
-        )
+    fun setArt(value: String?) { _draft.update { it.copy(latteArt = value) } }
+
+    fun startCup(mode: BrewMode, recipe: Recipe? = null, bean: Bean? = null) {
+        _editingRecipe.value = recipe.takeIf { mode == BrewMode.EDIT }
+        val selected = if (recipe != null) recipe.beanId else if (mode != BrewMode.CHOOSE)
+            state.value.recentBeans(1).firstOrNull()?.id else null
+        _draft.value = MakerDraft(mode = mode, source = recipe, latteArt = recipe?.latteArt,
+            dose = recipe?.beanGrams?.takeIf { it > 0 || bean == null } ?: 15,
+            layers = recipe?.layers.orEmpty(), beanId = bean?.id ?: selected,
+            stirred = recipe?.stirred ?: false, capacity = recipe?.resolvedCapacity ?: preferredCapacity(),
+            glass = recipe?.glass ?: preferredGlass())
     }
 
-    /** 从配方详情进入 Maker 编辑态：把这一杯载入草稿，并记住编辑前的草稿。 */
-    fun beginEditRecipe(recipe: Recipe) {
-        if (_editingRecipe.value?.id != recipe.id) {
-            draftBeforeEditing = _draft.value
-            _editingRecipe.value = recipe
-        }
-        _draft.value = MakerDraft(
-            layers = recipe.layers,
-            beanId = recipe.beanId,
-            stirred = recipe.stirred,
-            capacity = recipe.resolvedCapacity,
-            glass = recipe.glass
-        )
-    }
-
-    /** 「取消编辑」：放弃这一轮的改动，草稿恢复成进入编辑前的样子。 */
-    fun cancelEditRecipe() {
-        if (_editingRecipe.value == null) return
-        val restore = draftBeforeEditing
-        clearEditingSession()
-        restore?.let { _draft.value = it }
-    }
-
-    private fun clearEditingSession() {
-        _editingRecipe.value = null
-        draftBeforeEditing = null
-    }
-
-    fun previewBeanForMaker(bean: Bean) {
-        // 从豆子详情进 Maker 同样视作另起一杯，避免误把新豆子写进正在编辑的配方。
-        _editingRecipe.value = null
-        draftBeforeEditing = null
-        _draft.update { it.copy(beanId = bean.id) }
-    }
+    fun loadIntoMaker(recipe: Recipe) = startCup(BrewMode.BREW, recipe)
+    fun beginEditRecipe(recipe: Recipe) = startCup(BrewMode.EDIT, recipe)
+    fun cancelEditRecipe() = startCup(BrewMode.CHOOSE)
+    fun previewBeanForMaker(bean: Bean) = startCup(BrewMode.CHOOSE, bean = bean)
 
     fun addBean(bean: Bean, onDone: (() -> Unit)? = null) {
         viewModelScope.launch {
@@ -263,9 +247,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         price: Int?,
         onSaved: (String) -> Unit
     ) {
-        val layers = _draft.value.layers
+        val cup = _draft.value
+        val layers = cup.layers
         if (layers.isEmpty()) return
-        clearEditingSession()
+        if (cup.mode !in listOf(BrewMode.MENU, BrewMode.BREW, BrewMode.BOTH)) return
         val bean = state.value.beanById(beanId)
         val recipe = Recipe(
             id = UUID.randomUUID().toString(),
@@ -281,29 +266,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             stirred = _draft.value.stirred,
             cupCapacity = _draft.value.capacity,
             glassStyle = _draft.value.glass.id,
+            latteArt = _draft.value.artwork,
             createdAt = System.currentTimeMillis(),
             price = price?.takeIf { it > 0 }
         )
         viewModelScope.launch {
-            repository.update { state ->
-                val updatedBeans = state.beans.map { existing ->
-                    if (existing.id == beanId) {
-                        existing.copy(
-                            remainingGrams = (existing.remainingGrams - beanGrams).coerceAtLeast(0.0),
-                            lastUsedAt = System.currentTimeMillis()
-                        )
-                    } else existing
+            var accepted = false
+            try {
+                repository.update { state ->
+                    val stock = state.beanById(beanId)
+                    var next = state
+                    if (cup.mode != BrewMode.MENU) {
+                        if (beanId != null && (stock == null || beanGrams <= 0 || beanGrams > stock.remainingGrams))
+                            return@update state
+                        val cost = stock?.stockCost(beanGrams)
+                        val record = recipe.copy(stockGrams = cost,
+                            frozenPack = stock?.takeIf { it.status() == BeanStatus.FROZEN }?.bagSize)
+                        next = state.copy(recipes = listOf(record) + state.recipes,
+                            beans = state.beans.map {
+                                if (it.id != beanId) it else it.copy(remainingGrams = it.remainingGrams - (cost ?: 0.0),
+                                    lastUsedAt = record.createdAt)
+                            })
+                    }
+                    if (cup.mode != BrewMode.BREW) {
+                        val item = if (cup.mode == BrewMode.BOTH) recipe.copy(id = UUID.randomUUID().toString()) else recipe
+                        next = next.copy(menu = listOf(item) + state.menu)
+                    }
+                    accepted = true
+                    next
                 }
-                state.copy(recipes = listOf(recipe) + state.recipes, beans = updatedBeans)
+            } catch (_: java.io.IOException) {
+                onSaved("")
+                return@launch
             }
-            _draft.value = MakerDraft(beanId = repository.state.value.recentBeans(1).firstOrNull()?.id, capacity = preferredCapacity(), glass = preferredGlass())
+            if (!accepted) { onSaved(""); return@launch }
+            if (_draft.value === cup) startCup(BrewMode.CHOOSE)
             onSaved(recipe.id)
         }
     }
 
     fun deleteRecipe(id: String) {
         viewModelScope.launch {
-            repository.update { state -> state.copy(recipes = state.recipes.filterNot { it.id == id }) }
+            repository.update { state -> state.copy(recipes = state.recipes.filterNot { it.id == id }, menu = state.menu.filterNot { it.id == id }) }
             // 正在编辑的这一杯被删掉时，退回编辑前的草稿，避免之后保存到不存在的配方上。
             if (_editingRecipe.value?.id == id) cancelEditRecipe()
         }
@@ -314,9 +318,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateRecipePrice(recipeId: String, price: Int?) {
         viewModelScope.launch {
             repository.update { state ->
-                state.copy(recipes = state.recipes.map {
-                    if (it.id == recipeId) it.copy(price = price?.takeIf { p -> p > 0 }) else it
-                })
+                state.changeRecipe(recipeId) { it.copy(price = price?.takeIf { p -> p > 0 }) }
             }
         }
     }
@@ -325,7 +327,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateRecipeCard(recipeId: String, card: RecipeCardConfig) {
         viewModelScope.launch {
             repository.update { state ->
-                state.copy(recipes = state.recipes.map { if (it.id == recipeId) it.copy(card = card) else it })
+                state.changeRecipe(recipeId) { it.copy(card = card) }
             }
         }
     }
@@ -356,7 +358,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateRecipe(recipe: Recipe, onDone: (() -> Unit)? = null) {
         viewModelScope.launch {
             repository.update { state ->
-                state.copy(recipes = state.recipes.map { if (it.id == recipe.id) recipe else it })
+                state.changeRecipe(recipe.id) { recipe }
             }
             onDone?.invoke()
         }
@@ -394,18 +396,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             stirred = _draft.value.stirred,
             cupCapacity = _draft.value.capacity,
             glassStyle = _draft.value.glass.id,
+            latteArt = _draft.value.artwork,
             price = price?.takeIf { it > 0 }
         )
         updateRecipe(updated) {
-            clearEditingSession()
-            _draft.value = MakerDraft(beanId = repository.state.value.recentBeans(1).firstOrNull()?.id, capacity = preferredCapacity(), glass = preferredGlass())
+            startCup(BrewMode.CHOOSE)
             onSaved(updated.id)
-        }
-    }
-
-    fun addSampleRecipe(recipe: Recipe) {
-        viewModelScope.launch {
-            repository.update { state -> state.copy(recipes = listOf(recipe) + state.recipes) }
         }
     }
 
@@ -425,7 +421,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = runCatching {
                 val (next, outcome) = BackupManager.importDatabase(getApplication(), uri, state.value, mode)
                 repository.update { next }
-                resetDraftBeanIfMissing()
+                startCup(BrewMode.CHOOSE)
                 outcome
             }
             onResult(result)
@@ -437,7 +433,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = runCatching {
                 val (next, outcome) = BackupManager.importRecipeShare(getApplication(), uri, state.value)
                 repository.update { next }
-                resetDraftBeanIfMissing()
+                startCup(BrewMode.CHOOSE)
                 outcome
             }
             onResult(result)
@@ -464,14 +460,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun resetDraftBeanIfMissing() {
-        val current = state.value
-        if (current.beanById(_draft.value.beanId) == null) {
-            _draft.update { it.copy(beanId = current.recentBeans(1).firstOrNull()?.id) }
-        }
-        val editing = _editingRecipe.value
-        if (editing != null && current.recipeById(editing.id) == null) {
-            clearEditingSession()
-        }
-    }
+
 }

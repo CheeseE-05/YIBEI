@@ -1,10 +1,15 @@
 package com.brewkin.beanbook.ui.screens
 
+import com.brewkin.beanbook.ui.components.floatIn
+import androidx.compose.foundation.lazy.itemsIndexed
+
+import com.brewkin.beanbook.ui.components.AppSymbol
+import com.brewkin.beanbook.ui.components.Symbol
+
 import com.brewkin.beanbook.ui.components.GlassSegments
 import androidx.compose.foundation.background
 import com.brewkin.beanbook.ui.components.lens
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +62,7 @@ import com.brewkin.beanbook.ui.theme.originFlag
 import java.io.File
 import com.brewkin.beanbook.ui.components.paperTone
 import com.brewkin.beanbook.ui.components.frostPanel
+import com.brewkin.beanbook.ui.components.softClickable
 import com.brewkin.beanbook.ui.components.ChevronRightIcon
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
@@ -65,7 +71,6 @@ import com.brewkin.beanbook.R
 private enum class BeanFilter(val label: String) {
     ALL("全部"),
     ACTIVE("冲煮中"),
-    PEAK("最佳赏味"),
     RESTING("养豆中"),
     FROZEN("冷冻")
 }
@@ -83,8 +88,7 @@ fun BeansScreen(
         .filter { bean ->
             when (filter) {
                 BeanFilter.ALL -> true
-                BeanFilter.ACTIVE -> bean.remainingGrams > 0
-                BeanFilter.PEAK -> bean.status() == BeanStatus.PEAK
+                BeanFilter.ACTIVE -> bean.status() == BeanStatus.ACTIVE
                 BeanFilter.RESTING -> bean.status() == BeanStatus.RESTING
                 BeanFilter.FROZEN -> bean.status() == BeanStatus.FROZEN
             }
@@ -100,7 +104,7 @@ fun BeansScreen(
         verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.floatIn(0, lift = 12f), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         "豆仓",
@@ -110,7 +114,7 @@ fun BeansScreen(
                     Text("共 ${state.beans.size} 支咖啡豆  ·  剩余 ${formatGrams(state.totalRemaining())}", fontSize = 14.sp, color = BrewColors.InkSoft)
                 }
                 Row(Modifier.height(41.dp).lens(CircleShape, BrewColors.Ink, true)
-                    .clickable(onClick = onAddBean).semantics { contentDescription = "添加豆子" }
+                    .softClickable(onAddBean).semantics { contentDescription = "添加豆子" }
                     .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     PlusIcon(Modifier.size(16.dp), BrewColors.PaperSoft)
                     Text(" 添加", color = BrewColors.PaperSoft, fontSize = 14.sp)
@@ -118,12 +122,13 @@ fun BeansScreen(
             }
         }
         item {
-            GlassSegments(BeanFilter.entries, filter, { it.label }) { selectedFilter = it.name }
+            GlassSegments(BeanFilter.entries, filter, { it.label }, Modifier.fillMaxWidth().floatIn(1)) { selectedFilter = it.name }
         }
         if (state.beans.isEmpty()) {
             item {
                 EmptyHint(
                     title = "收下第一支豆子",
+                    modifier = Modifier.floatIn(2),
                     body = "拍豆袋照片自动抠图；豆名、烘焙度、克重可稍后补。",
                     action = {
                         PrimaryButton("添加豆子", onAddBean, Modifier.width(170.dp))
@@ -134,12 +139,14 @@ fun BeansScreen(
             item {
                 EmptyHint(
                     title = "这里暂时没有豆子",
+                    modifier = Modifier.floatIn(2),
                     body = "换一个筛选条件，或者再收一支新豆。",
                 )
             }
         } else {
-            items(filtered, key={it.id}) { bean ->
-                BeanShelfCard(bean, imageFile(bean), Modifier.fillMaxWidth()) { onOpenBean(bean.id) }
+            itemsIndexed(filtered, key={ _, bean -> bean.id }) { index, bean ->
+                BeanShelfCard(bean, imageFile(bean), Modifier.fillMaxWidth().animateItem(fadeInSpec = null)
+                    .floatIn(if (index < 5) 2 + index else 0, side = .35f, lift = 34f)) { onOpenBean(bean.id) }
             }
             item {
                 BeanShelfNote()
@@ -155,7 +162,7 @@ private fun BeanShelfCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Row(modifier.frostPanel(27.dp,bean.paperTone).clickable(onClick=onClick).padding(17.dp),
+    Row(modifier.frostPanel(27.dp,bean.paperTone).softClickable(onClick).padding(17.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
         BeanArtwork(bean,imageFile,Modifier.size(92.dp,135.dp).rotate(-7f),showStatus=false,bare=true)
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -169,7 +176,7 @@ private fun BeanShelfCard(
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text(formatGrams(bean.remainingGrams),fontSize=19.sp,fontWeight=FontWeight.SemiBold,color=BrewColors.Ink)
                 Text(" / ${formatGrams(bean.totalGrams)}",Modifier.weight(1f),fontSize=12.sp,color=BrewColors.InkSoft)
-                Text("↗",fontSize=13.sp,color=BrewColors.InkSoft)
+                AppSymbol(Symbol.Open, Modifier.size(13.dp), BrewColors.InkSoft)
             }
             Box(Modifier.fillMaxWidth().height(5.dp).background(BrewColors.LineSoft,CircleShape)) {
                 Box(Modifier.fillMaxWidth(bean.remainingRatio().coerceIn(0f,1f)).height(5.dp).background(BrewColors.LimeDeep,CircleShape))
@@ -197,6 +204,7 @@ private fun BeanShelfNote() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .floatIn(4)
             .frostPanel(18.dp)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -209,7 +217,7 @@ private fun BeanShelfNote() {
         )
         Spacer(Modifier.width(9.dp))
         Text(
-            "照片会自动抠图。轻点咖啡豆，调整余量、查看赏味期和相关配方。",
+            "照片会自动抠图。轻点咖啡豆，调整余量、切换状态和查看记录。",
             style = MaterialTheme.typography.bodySmall,
             color = BrewColors.Muted
         )

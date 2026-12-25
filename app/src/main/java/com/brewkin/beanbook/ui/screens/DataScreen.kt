@@ -1,5 +1,12 @@
 package com.brewkin.beanbook.ui.screens
 
+import com.brewkin.beanbook.ui.components.AppSymbol
+import com.brewkin.beanbook.ui.components.Symbol
+
+import com.brewkin.beanbook.ui.components.GlassTextButton
+import com.brewkin.beanbook.ui.components.GlassDialog
+
+import com.brewkin.beanbook.ui.components.GlassAlert
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,12 +25,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +65,8 @@ fun DataTransferSection(
     state: AppState,
     onExportDatabase: (Uri, (Result<Unit>) -> Unit) -> Unit,
     onImportDatabase: (Uri, DatabaseImportMode, (Result<TransferOutcome>) -> Unit) -> Unit,
-    onImportRecipe: (Uri, (Result<TransferOutcome>) -> Unit) -> Unit
+    onImportRecipe: (Uri, (Result<TransferOutcome>) -> Unit) -> Unit,
+    showExplanations: Boolean = false
 ) {
     val context = LocalContext.current
     var busy by remember { mutableStateOf(false) }
@@ -113,16 +119,20 @@ fun DataTransferSection(
     Column {
         SurfaceCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("数据备份与迁移", style = MaterialTheme.typography.headlineSmall, color = BrewColors.Ink)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppSymbol(Symbol.Drive, Modifier.size(20.dp))
+                    Text("数据备份与迁移", style = MaterialTheme.typography.headlineSmall, color = BrewColors.Ink)
+                }
                 Row(Modifier.padding(vertical = 16.dp)) {
                     DataStat("${state.beans.size}", "支豆子", Modifier.weight(1f))
                     DataDivider()
-                    DataStat("${state.recipes.size}", "杯配方", Modifier.weight(1f))
+                    DataStat("${state.recipes.size}", "条制作记录", Modifier.weight(1f))
                     DataDivider()
                     DataStat("${state.customIngredients.size}", "个自定义材料", Modifier.weight(1f))
                 }
                 PrimaryButton(
                     text = if (busy) "处理中…" else "导出数据库",
+                    icon = { AppSymbol(Symbol.Share, Modifier.size(16.dp), BrewColors.PaperSoft) },
                     onClick = { exportLauncher.launch(BackupManager.backupFileName()) },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !busy
@@ -141,12 +151,14 @@ fun DataTransferSection(
                         importRecipeLauncher.launch(importMimeTypes)
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                Text("合并导入会保留已有记录，覆盖恢复会替换本机全部记录。备份含豆子、配方、材料和照片，请只分享给信任的人。",
-                    style = MaterialTheme.typography.bodySmall, color = BrewColors.Muted)
-                Spacer(Modifier.height(8.dp))
-                Text("在配方详情里点「更多」即可离线发送 .brewkinrecipe.json 文件。对方点「导入配方」即可读取这杯的豆子、层次、笔记和照片。",
-                    style = MaterialTheme.typography.bodySmall, color = BrewColors.Muted)
+                if (showExplanations) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("合并导入会保留已有记录，覆盖恢复会替换本机全部记录。备份含豆子、菜单、制作记录、材料和照片，请只分享给信任的人。",
+                        style = MaterialTheme.typography.bodySmall, color = BrewColors.Muted)
+                    Spacer(Modifier.height(8.dp))
+                    Text("在配方详情里点「更多」即可离线发送 .brewkinrecipe.json 文件。对方点「导入配方」即可读取这杯的豆子、层次、笔记和照片。",
+                        style = MaterialTheme.typography.bodySmall, color = BrewColors.Muted)
+                }
             }
         }
         if (status != null) {
@@ -164,22 +176,11 @@ fun DataTransferSection(
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "数据只保存在本机。",
-            style = MaterialTheme.typography.labelSmall,
-            color = BrewColors.MutedLight
-        )
     }
 
     if (busy) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(BrewColors.InkSolid.copy(alpha = 0.25f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(shape = RoundedCornerShape(24.dp), color = BrewColors.Card) {
+        GlassDialog(onDismissRequest = {}) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Row(
                     Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -197,24 +198,23 @@ fun DataTransferSection(
     }
 
     if (showReplaceConfirm) {
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { showReplaceConfirm = false },
-            containerColor = BrewColors.Card.copy(alpha = 1f),
             title = { Text("覆盖当前数据？", color = BrewColors.Ink) },
             text = {
                 Text(
-                    "导入文件里的豆子、配方、材料和照片会替换这台设备现有的全部数据。这个操作不能撤销。",
+                    "导入文件里的豆子、菜单、制作记录、材料和照片会替换这台设备现有的全部数据。这个操作不能撤销。",
                     color = BrewColors.Muted
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                GlassTextButton(onClick = {
                     showReplaceConfirm = false
                     importBackupLauncher.launch(importMimeTypes)
                 }) { Text("继续覆盖", color = BrewColors.Brown) }
             },
             dismissButton = {
-                TextButton(onClick = { showReplaceConfirm = false }) { Text("取消", color = BrewColors.Muted) }
+                GlassTextButton(onClick = { showReplaceConfirm = false }) { Text("取消", color = BrewColors.Muted) }
             }
         )
     }
@@ -230,7 +230,7 @@ private fun TransferAction(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(44.dp).lens(CircleShape, raised = true),
+        modifier = modifier.height(44.dp).lens(CircleShape, raised = true, control = true),
         shape = CircleShape,
         color = Color.Transparent
     ) {

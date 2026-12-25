@@ -190,6 +190,8 @@ main() {
   [[ -n "$SIGN_IDENTITY" ]] && suffix="signed"
 
   local ipa_name="$APP_NAME-$VERSION-$suffix.ipa"
+  mkdir -p "$OUT_DIR"
+  OUT_DIR="$(cd "$OUT_DIR" && pwd)"
   local ipa_path="$OUT_DIR/$ipa_name"
 
   STAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/beanbook-ipa.XXXXXX")"
@@ -208,7 +210,6 @@ main() {
   resign_app "$STAGE_DIR/Payload/$APP_NAME.app" "$STAGE_DIR"
 
   command -v zip >/dev/null 2>&1 || die "找不到 zip 命令"
-  mkdir -p "$OUT_DIR"
   log "压缩 IPA：$ipa_path"
   rm -f "$ipa_path"
   ( cd "$STAGE_DIR" && zip -qry "$ipa_path" Payload -x '*.DS_Store' ) \

@@ -6,6 +6,8 @@ struct RecipeDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     let initialRecipe: Recipe
+    let presenting: Bool
+    let endPresentation: () -> Void
     let onRepeat: () -> Void
     let onOpenBean: (String) -> Void
     let onPromoCard: () -> Void
@@ -16,10 +18,12 @@ struct RecipeDetailView: View {
     @State private var shareURL: URL?
     @State private var confirmDelete = false
     @State private var errorMessage: String?
+    @State private var cupFrame: CGRect = .zero
 
     /// 实时从 Store 取最新的一杯：编辑保存后详情页无需重新进入就能看到更新。
     private var recipe: Recipe { store.recipe(initialRecipe.id) ?? initialRecipe }
 
+    private var isMenu: Bool { store.data.menu.contains { $0.id == initialRecipe.id } }
     private var bean: Bean? { store.bean(recipe.beanId) }
     var body: some View {
         VStack(spacing: 0) {
@@ -27,7 +31,7 @@ struct RecipeDetailView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 17) {
                     cupCard
-                    promoCardEntry
+                    promoCardEntry.floatIn(3)
                     VStack(alignment: .leading, spacing: 14) {
                         HStack {
                             Text("配方层次").font(.display(18)).foregroundStyle(C.ink)
@@ -36,7 +40,7 @@ struct RecipeDetailView: View {
                         }
                         RatioRibbon(layers: recipe.layers)
                         ForEach(Array(recipe.layers.indices), id: \.self) { index in layerRow(index) }
-                    }.padding(18).frostPanel(26)
+                    }.padding(18).frostPanel(26).floatIn(4)
                     if !recipe.notes.isEmpty { notesCard }
                     if let bean { beanCard(bean) }
                     Button {
@@ -61,8 +65,20 @@ struct RecipeDetailView: View {
                 HStack(spacing: 10) {
                     OutlineActionButton(title: "分享文件", action: shareRecipeFile)
                     OutlineActionButton(title: "编辑", action: onEdit)
-                    PrimaryActionButton(title: "再调一杯", action: onRepeat)
+                    PrimaryActionButton(title: isMenu ? "制作这杯" : "再调一杯", action: onRepeat)
                 }
+            }.floatIn(5, lift: 39)
+        }
+        .coordinateSpace(name: "recipe-stage")
+        .allowsHitTesting(!presenting)
+        .accessibilityHidden(presenting)
+        .overlay {
+            if presenting {
+                GeometryReader { geo in
+                    let initial = CGRect(x: 20, y: 98, width: max(0, geo.size.width - 40), height: 222)
+                    BrewArrival(cup: initialRecipe, target: cupFrame.isEmpty ? initial : cupFrame, finish: endPresentation)
+                }
+                .onDisappear(perform: endPresentation)
             }
         }
         .sheet(isPresented: $showShare) {
@@ -74,7 +90,7 @@ struct RecipeDetailView: View {
             Button("删除", role: .destructive) { onDelete() }
             Button("再想想", role: .cancel) {}
         } message: {
-            Text("删除后配方将从日记中移除，已用的咖啡豆不会退回豆仓。")
+            Text(isMenu ? "只移除菜单配方，历史记录与库存不变。" : "删除这次记录，不影响菜单，已扣库存不退回。")
         }
         .alert("无法分享", isPresented: Binding(
             get: { errorMessage != nil },
@@ -92,7 +108,7 @@ struct RecipeDetailView: View {
             RoundIconButton(systemName: "chevron.left", accessibilityLabel: "返回") {
                 dismiss()
             }
-            Text("配方详情").font(.display(17)).foregroundStyle(C.ink)
+            Text(isMenu ? "菜单配方" : "配方详情").font(.display(17)).foregroundStyle(C.ink)
             Spacer()
             RoundIconButton(
                 systemName: "pencil",
@@ -125,14 +141,18 @@ struct RecipeDetailView: View {
     private var cupCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("\(recipe.createdAt.date.dayLabel)  ·  \(recipe.dateTitle)").font(.mono(12)).foregroundStyle(C.muted)
+                Text(isMenu ? "每杯配方" : "\(recipe.createdAt.date.dayLabel)  ·  \(recipe.dateTitle)").font(.mono(12)).foregroundStyle(C.muted)
                 Spacer()
                 BeanRating(rating: recipe.rating, size: 14)
                 Text(ratingLabel).font(.system(size: 12)).foregroundStyle(C.inkSoft)
             }
-            CupCanvasView(layers: recipe.layers, mixed: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass)
+            CupCanvasView(layers: recipe.layers, mixed: recipe.stirred, capacity: recipe.resolvedCapacity, glass: recipe.glass, art: recipe.latteArt)
                 .frame(maxWidth: .infinity).frame(height: 222)
                 .shadow(color: .black.opacity(0.13), radius: 12, x: 5, y: 9)
+                .opacity(presenting ? 0 : 1)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("recipe-stage")) } action: { frame in
+                    if presenting && !frame.isEmpty { cupFrame = frame }
+                }
             HStack(alignment: .center) {
                 titleBlock
                 Spacer(minLength: 8)
@@ -147,7 +167,7 @@ struct RecipeDetailView: View {
                     metric("评分", String(format: "%.1f", Double(recipe.rating)))
                 }
                 ProgressBar(value: Double(recipe.totalGrams) / Double(max(1, recipe.resolvedCapacity)), tint: C.limeDeep, height: 4)
-            }.padding(17).frostPanel(25, color: C.sky)
+            }.padding(17).frostPanel(25, color: C.sky).floatIn(2)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
                     TagPill(title: recipe.mouthfeel, background: C.card, dot: C.butterDeep)

@@ -1,6 +1,20 @@
 package com.brewkin.beanbook.ui.screens
 
+import com.brewkin.beanbook.ui.components.AppSymbol
+import com.brewkin.beanbook.ui.components.Symbol
+
+import com.brewkin.beanbook.ui.components.GlassDialog
+import com.brewkin.beanbook.ui.components.GlassMenu
+import com.brewkin.beanbook.ui.components.GlassSheet
 import com.brewkin.beanbook.ui.components.GlassSegments
+import com.brewkin.beanbook.ui.components.GlassOptionStrip
+import com.brewkin.beanbook.ui.components.glassSurface
+import com.brewkin.beanbook.ui.components.GlassBlur
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -46,14 +60,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import com.brewkin.beanbook.ui.components.GlassSlider
+import com.brewkin.beanbook.ui.components.GlassSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -68,6 +78,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.brewkin.beanbook.ui.components.frostPanel
+import com.brewkin.beanbook.ui.components.floatIn
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -94,7 +105,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -152,6 +162,8 @@ import com.brewkin.beanbook.BuildConfig
 import com.brewkin.beanbook.ui.theme.BrewColors
 import com.brewkin.beanbook.ui.theme.DMMono
 import com.brewkin.beanbook.ui.components.readingWindow
+import com.brewkin.beanbook.ui.components.actionClearance
+import com.brewkin.beanbook.ui.components.LocalFloatingAction
 import com.brewkin.beanbook.ui.components.lens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -268,6 +280,7 @@ fun PromoCardScreen(
     var aiSummary by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
 
     val designListState = rememberLazyListState()
+    val swatchScroll = rememberScrollState()
     val mainListState = rememberLazyListState()
 
     val tags = remember(tagsText) { parseTags(tagsText).take(4) }
@@ -918,13 +931,14 @@ fun PromoCardScreen(
     var showGuide by remember { mutableStateOf(false) }
     var outputMenu by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = 80.dp).readingWindow(hasActions = false)) {
-            val stageHeight = (maxHeight - (if (editLayout) 342.dp else 108.dp) -
+        BoxWithConstraints(Modifier.fillMaxSize().readingWindow(hasActions = true)) {
+            val clearance = actionClearance(80.dp)
+            val stageHeight = (maxHeight - clearance - (if (editLayout) 342.dp else 108.dp) -
                 (if (banner == null) 0.dp else 52.dp)).coerceAtLeast(200.dp)
             LazyColumn(
                 state = mainListState,
                 modifier = Modifier.widthIn(max = 760.dp).fillMaxSize().align(Alignment.TopCenter),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp + clearance),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // 提示条
@@ -979,7 +993,7 @@ fun PromoCardScreen(
                         Spacer(Modifier.height(15.dp))
                         Box(Modifier.fillMaxWidth().height(stageHeight), contentAlignment = Alignment.Center) {
                             PreviewCard(
-                                modifier = Modifier.widthIn(max = stageHeight * cardRatio),
+                                modifier = Modifier.widthIn(max = stageHeight * cardRatio).floatIn(1, side = .32f, lift = 30f),
                                 bitmap = preview,
                                 ratio = cardRatio,
                                 layout = layout,
@@ -1080,10 +1094,11 @@ fun PromoCardScreen(
 
             }
         }
+        androidx.compose.runtime.CompositionLocalProvider(LocalFloatingAction provides true) {
         Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().widthIn(max = 580.dp)
             .fillMaxWidth().padding(horizontal = 18.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.weight(1f).lens(CircleShape, raised = true).padding(5.dp)) {
+            Row(Modifier.weight(1f).floatIn(3, lift = 38f).lens(CircleShape, raised = true).padding(5.dp)) {
                 ToolButton(Modifier.weight(1f), "设计", icon = { SlidersIcon(Modifier.size(20.dp), it) }) { showDesign = true }
                 ToolButton(Modifier.weight(1f), if (editLayout) "完成" else "布局", editLayout,
                     icon = { HandIcon(Modifier.size(20.dp), it) }) {
@@ -1094,12 +1109,12 @@ fun PromoCardScreen(
                     dragConflict = false
                 }
                 ToolButton(Modifier.weight(1f), if (importedImagePath == null) "导入" else "换图",
-                    icon = { PhotoImportIcon(Modifier.size(20.dp), it) }) { launchImportedPicker() }
+                    icon = { AppSymbol(Symbol.Photo, Modifier.size(20.dp), it) }) { launchImportedPicker() }
                 ToolButton(Modifier.weight(1f), "AI 插画", icon = { BrushIcon(Modifier.size(20.dp), it) }) { showIllustration = true }
                 ToolButton(Modifier.weight(1f), "AI 文案", icon = { SparkIcon(Modifier.size(20.dp), it) }) { showAiCopy = true }
             }
             Box {
-                Box(Modifier.size(62.dp).lens(CircleShape, Color(0xFFE9682D), true)
+                Box(Modifier.size(62.dp).floatIn(4, side = .4f, lift = 38f).lens(CircleShape, Color(0xFFE9682D), true)
                     .semantics { contentDescription = "导出、分享与打印" }
                     .clickable(enabled = !preparingShare && !exporting) { outputMenu = true },
                     contentAlignment = Alignment.Center) {
@@ -1107,16 +1122,16 @@ fun PromoCardScreen(
                         androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), color = Color.White)
                     } else ShareIcon(Modifier.size(22.dp), Color.White)
                 }
-                androidx.compose.material3.DropdownMenu(
+                GlassMenu(
                     expanded = outputMenu, onDismissRequest = { outputMenu = false },
-                    shape = RoundedCornerShape(22.dp), containerColor = Color.Transparent,
-                    modifier = Modifier.lens(RoundedCornerShape(22.dp), BrewColors.Card)
                 ) {
                     androidx.compose.material3.DropdownMenuItem(
+                        leadingIcon = { AppSymbol(Symbol.Save, Modifier.size(19.dp)) },
                         text = { Text("导出到相册", color = BrewColors.Ink) },
                         onClick = { outputMenu = false; doExport() }
                     )
                     androidx.compose.material3.DropdownMenuItem(
+                        leadingIcon = { AppSymbol(Symbol.Share, Modifier.size(19.dp)) },
                         text = { Text("分享与打印", color = BrewColors.Ink) },
                         onClick = { outputMenu = false; shareDialog = true }
                     )
@@ -1124,6 +1139,7 @@ fun PromoCardScreen(
             }
         }
 
+        }
         Row(
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
                 .padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().height(48.dp),
@@ -1147,15 +1163,13 @@ fun PromoCardScreen(
             )
             Box(Modifier.size(44.dp).semantics { contentDescription = "随杯卡使用说明" }
                 .clip(CircleShape).clickable { showGuide = true }, contentAlignment = Alignment.Center) {
-                Box(Modifier.size(18.dp).border(1.4.dp, BrewColors.InkSoft, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("?", style = iosText(12f, FontWeight.SemiBold), color = BrewColors.InkSoft)
-                }
+                AppSymbol(Symbol.Help, Modifier.size(20.dp), BrewColors.InkSoft)
             }
             Spacer(Modifier.width(8.dp))
             Row(
                 modifier = Modifier
                     .height(38.dp)
-                    .lens(CircleShape, BrewColors.Lime, true)
+                    .lens(CircleShape, BrewColors.Lime, true, control = true)
                     .clickable { saveToRecipe() }
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1167,9 +1181,11 @@ fun PromoCardScreen(
         }
     }
 
-    if (showGuide) {
-        ModalBottomSheet(onDismissRequest = { showGuide = false }, containerColor = BrewColors.Paper.copy(alpha = 1f),
-            dragHandle = { SheetHandle() }) {
+    // Keep the owner's state, but only present the uppermost glass window.
+    val modal = showColorPicker || cutoutBusy || cutoutFailed || dialogMessage != null ||
+        exportSuccessMessage != null || shareDialog
+    if (showGuide && !modal) {
+        GlassSheet(onDismissRequest = { showGuide = false }) {
             Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Text("怎么用", style = iosText(16f, FontWeight.SemiBold), color = BrewColors.Ink)
@@ -1183,12 +1199,10 @@ fun PromoCardScreen(
     }
 
     // ———————————————— 设计工具 sheet ————————————————
-    if (showDesign) {
-        ModalBottomSheet(
+    if (showDesign && !showIllustration && !showAiCopy && !modal) {
+        GlassSheet(
             onDismissRequest = { showDesign = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = BrewColors.Paper.copy(alpha = 1f),
-            dragHandle = { SheetHandle() }
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
             Column(Modifier.fillMaxWidth()) {
                 SheetHeader("卡片设计") { showDesign = false }
@@ -1239,44 +1253,10 @@ fun PromoCardScreen(
                         Column {
                             IosSectionTitle("模板", "TEMPLATE")
                             Spacer(Modifier.height(9.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                CardRenderer.templates.forEach { t ->
-                                    val selected = template == t.id
-                                    Column(
-                                        Modifier
-                                            .weight(1f)
-                                            .height(64.dp)
-                                            .lens(RoundedCornerShape(16.dp), if (selected) BrewColors.LimeSoft else BrewColors.Card, true)
-                                            .clickable { switchTemplate(t.id) }
-                                            .padding(10.dp)
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                t.label,
-                                                style = iosText(13f, FontWeight.SemiBold),
-                                                color = BrewColors.Ink,
-                                                maxLines = 1
-                                            )
-                                            Spacer(Modifier.weight(1f))
-                                            if (selected) {
-                                                CheckCircleIcon(
-                                                    Modifier.size(13.dp),
-                                                    color = BrewColors.Forest,
-                                                    checkColor = BrewColors.Card
-                                                )
-                                            }
-                                        }
-                                        Spacer(Modifier.height(5.dp))
-                                        Text(
-                                            t.caption,
-                                            style = iosText(9f).copy(lineHeight = 11.5.sp),
-                                            color = BrewColors.Muted,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
+                            GlassSegments(CardRenderer.templates.map { it.id }, template,
+                                { CardRenderer.templateLabel(it) }) { switchTemplate(it) }
+                            Text(CardRenderer.templates.firstOrNull { it.id == template }?.caption.orEmpty(),
+                                Modifier.padding(start = 12.dp, top = 6.dp), style = iosText(12f), color = BrewColors.Muted)
                         }
                     }
                     // 主题色
@@ -1285,7 +1265,7 @@ fun PromoCardScreen(
                             IosSectionTitle("主题色", "THEME COLOR")
                             Spacer(Modifier.height(9.dp))
                             Row(
-                                Modifier.horizontalScroll(rememberScrollState()),
+                                Modifier.horizontalScroll(swatchScroll),
                                 horizontalArrangement = Arrangement.spacedBy(9.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -1348,41 +1328,21 @@ fun PromoCardScreen(
                         Column {
                             IosSectionTitle("封面", "COVER")
                             Spacer(Modifier.height(9.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                coverKinds.forEach { kind ->
-                                    val selected = coverKind == kind
-                                    Column(
-                                        Modifier
-                                            .weight(1f)
-                                            .height(56.dp)
-                                            .lens(RoundedCornerShape(16.dp), if (selected) BrewColors.LimeSoft else BrewColors.Card, true)
-                                            .clickable {
-                                                when (kind) {
-                                                    "ILLUSTRATION" -> {
-                                                        coverKind = "ILLUSTRATION"
-                                                        if (illustrationPath == null) showIllustration = true
-                                                    }
-                                                    "IMPORTED" -> {
-                                                        if (importedImagePath == null) launchImportedPicker()
-                                                        else coverKind = "IMPORTED"
-                                                    }
-                                                    else -> coverKind = kind
-                                                }
-                                            }
-                                            .padding(4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        CoverKindIcon(kind, selected)
-                                        Spacer(Modifier.height(5.dp))
-                                        Text(
-                                            coverKindLabel(kind),
-                                            style = iosText(10f, FontWeight.Medium),
-                                            color = BrewColors.InkSoft,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                            GlassOptionStrip(coverKinds.map(::coverKindLabel), coverKinds.indexOf(coverKind), { index ->
+                                when (val kind = coverKinds[index]) {
+                                    "ILLUSTRATION" -> {
+                                        coverKind = kind
+                                        if (illustrationPath == null) showIllustration = true
                                     }
+                                    "IMPORTED" -> if (importedImagePath == null) launchImportedPicker() else coverKind = kind
+                                    else -> coverKind = kind
+                                }
+                            }, height = 64.dp) { index, active ->
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    CoverKindIcon(coverKinds[index], active)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(coverKindLabel(coverKinds[index]), style = iosText(11f, FontWeight.Medium),
+                                        color = if (active) BrewColors.Ink else BrewColors.InkSoft, maxLines = 1)
                                 }
                             }
                             if (coverKind == "ILLUSTRATION" && illustrationPath == null) {
@@ -1408,7 +1368,6 @@ fun PromoCardScreen(
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
-                                        .lens(RoundedCornerShape(14.dp), BrewColors.PaperSoft.copy(alpha = .59f))
                                         .padding(horizontal = 12.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -1425,16 +1384,9 @@ fun PromoCardScreen(
                                             color = BrewColors.Muted
                                         )
                                     }
-                                    Switch(
+                                    GlassSwitch(
                                         checked = illustrationShadow,
-                                        onCheckedChange = { illustrationShadow = it },
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = Color.White,
-                                            checkedTrackColor = BrewColors.Lime,
-                                            uncheckedThumbColor = Color.White,
-                                            uncheckedTrackColor = BrewColors.Line,
-                                            uncheckedBorderColor = BrewColors.Line
-                                        )
+                                        onCheckedChange = { illustrationShadow = it }
                                     )
                                 }
                             }
@@ -1547,7 +1499,7 @@ fun PromoCardScreen(
                                             style = iosText(10.5f, FontWeight.Medium),
                                             color = BrewColors.InkSoft,
                                             modifier = Modifier
-                                                .lens(CircleShape, BrewColors.PaperSoft.copy(alpha = .59f), true)
+                                                .lens(CircleShape, raised = true, control = true)
                                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                                         )
                                     }
@@ -1561,7 +1513,7 @@ fun PromoCardScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp)
-                                .lens(CircleShape, BrewColors.Lime, true)
+                                .lens(CircleShape, BrewColors.Lime, true, control = true)
                                 .clickable { showDesign = false },
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
@@ -1575,12 +1527,10 @@ fun PromoCardScreen(
     }
 
     // ———————————————— AI 插画 sheet ————————————————
-    if (showIllustration) {
-        ModalBottomSheet(
+    if (showIllustration && !modal) {
+        GlassSheet(
             onDismissRequest = { showIllustration = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = BrewColors.Paper.copy(alpha = 1f),
-            dragHandle = { SheetHandle() }
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
             Column(
                 Modifier
@@ -1613,7 +1563,6 @@ fun PromoCardScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .lens(RoundedCornerShape(17.dp), BrewColors.PaperSoft.copy(alpha = .59f))
                         .padding(14.dp)
                 ) {
                     Text(
@@ -1738,7 +1687,7 @@ fun PromoCardScreen(
                         .fillMaxWidth()
                         .height(52.dp)
                         .clip(CircleShape)
-                        .background(if (!imageBusy && imageConfig.isReady) BrewColors.Lime else BrewColors.LineSoft)
+                        .lens(CircleShape, if (!imageBusy && imageConfig.isReady) BrewColors.Lime else BrewColors.LineSoft, control = true)
                         .clickable(enabled = !imageBusy && imageConfig.isReady) { generateIllustration() },
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
@@ -1809,7 +1758,6 @@ fun PromoCardScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .lens(RoundedCornerShape(17.dp), BrewColors.PaperSoft.copy(alpha = .59f))
                             .padding(12.dp)
                     ) {
                         Text(
@@ -1860,7 +1808,7 @@ fun PromoCardScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .lens(CircleShape, BrewColors.Lime, true)
+                                .lens(CircleShape, BrewColors.Lime, true, control = true)
                                 .clickable { showIllustration = false },
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
@@ -1882,12 +1830,10 @@ fun PromoCardScreen(
     }
 
     // ———————————————— AI 文案 sheet ————————————————
-    if (showAiCopy) {
-        ModalBottomSheet(
+    if (showAiCopy && !modal) {
+        GlassSheet(
             onDismissRequest = { showAiCopy = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = BrewColors.Paper.copy(alpha = 1f),
-            dragHandle = { SheetHandle() }
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
             Column(
                 Modifier
@@ -1935,7 +1881,7 @@ fun PromoCardScreen(
                         .fillMaxWidth()
                         .height(52.dp)
                         .clip(CircleShape)
-                        .background(if (!aiBusy && aiConfig.isReady) BrewColors.Lime else BrewColors.LineSoft)
+                        .lens(CircleShape, if (!aiBusy && aiConfig.isReady) BrewColors.Lime else BrewColors.LineSoft, control = true)
                         .clickable(enabled = !aiBusy && aiConfig.isReady) { generateAiCopy() },
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
@@ -1968,7 +1914,6 @@ fun PromoCardScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .lens(RoundedCornerShape(17.dp), BrewColors.PaperSoft.copy(alpha = .59f))
                             .padding(14.dp)
                     ) {
                         Text("已生成并套用", style = iosText(12.5f, FontWeight.SemiBold), color = BrewColors.Ink)
@@ -1989,7 +1934,7 @@ fun PromoCardScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .lens(CircleShape, BrewColors.Lime, true)
+                                .lens(CircleShape, BrewColors.Lime, true, control = true)
                                 .clickable { showAiCopy = false },
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
@@ -2041,11 +1986,10 @@ fun PromoCardScreen(
     }
 
     if (shareDialog) {
-        Dialog(onDismissRequest = { shareDialog = false }) {
+        GlassDialog(onDismissRequest = { shareDialog = false }) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .lens(RoundedCornerShape(24.dp), BrewColors.Card)
                     .padding(18.dp)
             ) {
                 Text(
@@ -2103,17 +2047,10 @@ fun PromoCardScreen(
 
     // 抠图进行中的全屏浮层
     if (cutoutBusy) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(BrewColors.Ink.copy(alpha = 0.18f))
-                .clickable(enabled = false) {},
-            contentAlignment = Alignment.Center
-        ) {
+        GlassDialog(onDismissRequest = {}) {
             Column(
                 Modifier
-                    .lens(RoundedCornerShape(20.dp), BrewColors.Card)
-                    .padding(22.dp),
+                    .fillMaxWidth().padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp, color = BrewColors.Lime)
@@ -2286,6 +2223,7 @@ private fun PreviewCard(
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     val scaleX = if (layout.width > 0 && boxSize.width > 0) boxSize.width.toFloat() / layout.width else 1f
     val scaleY = if (layout.height > 0 && boxSize.height > 0) boxSize.height.toFloat() / layout.height else 1f
+    val artwork = remember { HazeState() }
     val visibleOverlap = remember(layout.overlappingIds, layout.outOfBoundsIds, draggingId) {
         layout.overlappingIds + layout.outOfBoundsIds
     }
@@ -2339,7 +2277,7 @@ private fun PreviewCard(
             Image(
                 bitmap = it.asImageBitmap(),
                 contentDescription = "随杯卡预览",
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().hazeSource(artwork),
                 contentScale = ContentScale.Fit
             )
         }
@@ -2347,6 +2285,7 @@ private fun PreviewCard(
             layout.boxes.forEach { (id, box) ->
                 val isSelected = id == selectedElement
                 val isDragging = id == draggingId
+                val lift by animateFloatAsState(if (isDragging) 1f else 0f, spring(.68f, 600f), label = "layout grip")
                 val overlap = (id in visibleOverlap) || (dragConflict && isDragging)
                 val dx = if (isDragging) with(density) { (dragOffset.x * scaleX).toDp() } else 0.dp
                 val dy = if (isDragging) with(density) { (dragOffset.y * scaleY).toDp() } else 0.dp
@@ -2384,8 +2323,9 @@ private fun PreviewCard(
                             CardElement.label(id),
                             modifier = Modifier
                                 .offset(y = (-15).dp, x = (-1).dp)
-                                .lens(RoundedCornerShape(4.dp), BrewColors.Lime)
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                                .graphicsLayer { this.scaleX = 1f + .16f * lift; this.scaleY = this.scaleX }
+                                .glassSurface(artwork, CircleShape, GlassBlur.BACKDROP, BrewColors.Lime.copy(alpha = .78f), lift, tone = false)
+                                .padding(horizontal = 7.dp, vertical = 3.dp),
                             style = iosText(8f, FontWeight.Medium),
                             color = BrewColors.InkSolid,
                             maxLines = 1
@@ -2417,8 +2357,7 @@ private fun LayoutEditPanel(
     Column(
         Modifier
             .fillMaxWidth()
-            .lens(RoundedCornerShape(18.dp), BrewColors.Card)
-            .border(1.dp, BrewColors.LineSoft, RoundedCornerShape(18.dp))
+            .floatIn(0, lift = 20f)
             .padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2460,7 +2399,7 @@ private fun LayoutEditPanel(
                 val isHidden = id in hidden
                 Row(
                     Modifier
-                        .lens(CircleShape, if (selected == id) BrewColors.Lime else BrewColors.PaperSoft)
+                        .lens(CircleShape, if (selected == id) BrewColors.Lime else BrewColors.PaperSoft, control = true)
                         .padding(start = 9.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -2503,7 +2442,7 @@ private fun LayoutEditPanel(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .lens(RoundedCornerShape(13.dp), BrewColors.PaperSoft.copy(alpha = .59f))
+                    .background(BrewColors.Ink.copy(alpha = .045f), RoundedCornerShape(13.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -2550,23 +2489,18 @@ private fun LayoutEditPanel(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .lens(RoundedCornerShape(13.dp), BrewColors.PaperSoft.copy(alpha = .59f))
+                        .background(BrewColors.Ink.copy(alpha = .045f), RoundedCornerShape(13.dp))
                         .padding(horizontal = 10.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("字号", style = iosText(11f, FontWeight.Medium), color = BrewColors.InkSoft)
                     Spacer(Modifier.width(6.dp))
-                    Slider(
+                    GlassSlider(
                         value = fontPtOf(sel).coerceIn(8f, 72f),
                         onValueChange = { onFontSize(sel, it.roundToInt().toFloat()) },
                         valueRange = 8f..72f,
                         steps = 0,
-                        modifier = Modifier.weight(1f),
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = BrewColors.Lime,
-                            inactiveTrackColor = BrewColors.Line
-                        )
+                        modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -2594,9 +2528,9 @@ private fun ToolButton(
     icon: @Composable (Color) -> Unit,
     onClick: () -> Unit
 ) {
-    val tint = if (active) BrewColors.InkSolid else BrewColors.Ink
+    val tint = if (active) BrewColors.Forest else BrewColors.Ink
     Column(modifier.height(52.dp).clip(CircleShape)
-        .then(if (active) Modifier.lens(CircleShape, BrewColors.LimeSoft) else Modifier).clickable(onClick = onClick),
+        .then(if (active) Modifier.background(BrewColors.Lime.copy(alpha = .22f), CircleShape) else Modifier).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         icon(tint)
         Spacer(Modifier.height(6.dp))
@@ -2609,7 +2543,7 @@ private fun SoftCapsuleButton(label: String, onClick: () -> Unit) {
     Row(
         Modifier
             .height(36.dp)
-            .lens(CircleShape, BrewColors.PaperSoft.copy(alpha = .59f), true)
+            .lens(CircleShape, raised = true, control = true)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -2638,7 +2572,7 @@ private fun DialogActionRow(label: String, primary: Boolean = true, onClick: () 
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
-            .lens(CircleShape, if (primary) BrewColors.Lime else BrewColors.PaperSoft, true)
+            .lens(CircleShape, if (primary) BrewColors.Lime else BrewColors.PaperSoft, true, control = true)
             .clickable(onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
@@ -2665,7 +2599,6 @@ private fun PriceField(value: String, onValueChange: (String) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .lens(RoundedCornerShape(18.dp), BrewColors.PaperSoft.copy(alpha = .59f))
             .padding(horizontal = 15.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2706,7 +2639,6 @@ private fun NotConfiguredCard(title: String, onOpenSettings: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .lens(RoundedCornerShape(17.dp), BrewColors.PaperSoft.copy(alpha = .59f))
             .padding(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2725,7 +2657,7 @@ private fun NotConfiguredCard(title: String, onOpenSettings: () -> Unit) {
         Row(
             Modifier
                 .height(34.dp)
-                .lens(CircleShape, BrewColors.Lime, true)
+                .lens(CircleShape, BrewColors.Lime, true, control = true)
                 .clickable(onClick = onOpenSettings)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -2745,7 +2677,7 @@ private fun HintBar(
     Row(
         Modifier
             .fillMaxWidth()
-            .lens(RoundedCornerShape(13.dp), BrewColors.PaperSoft.copy(alpha = .59f))
+            .background(BrewColors.Ink.copy(alpha = .045f), RoundedCornerShape(13.dp))
             .padding(horizontal = 11.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2762,7 +2694,7 @@ private fun HintBar(
         Row(
             Modifier
                 .height(30.dp)
-                .lens(CircleShape, BrewColors.Lime, true)
+                .lens(CircleShape, BrewColors.Lime, true, control = true)
                 .clickable(onClick = onAction)
                 .padding(horizontal = 11.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -2783,7 +2715,6 @@ private fun ImportedCoverControls(
     Column(
         Modifier
             .fillMaxWidth()
-            .lens(RoundedCornerShape(15.dp), BrewColors.PaperSoft.copy(alpha = .59f))
             .padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2826,11 +2757,10 @@ private fun CustomColorDialog(
     onDismiss: () -> Unit
 ) {
     val color = Color.hsv(hue.coerceIn(0f, 360f), saturation.coerceIn(0f, 1f), value.coerceIn(0f, 1f))
-    Dialog(onDismissRequest = onDismiss) {
+    GlassDialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .lens(RoundedCornerShape(24.dp), BrewColors.Card)
                 .padding(20.dp)
         ) {
             Text("自定义主题色", style = iosText(17f, FontWeight.SemiBold), color = BrewColors.Ink)
@@ -2865,7 +2795,7 @@ private fun CustomColorDialog(
                     Modifier
                         .weight(1f)
                         .height(44.dp)
-                        .lens(CircleShape, BrewColors.PaperSoft.copy(alpha = .59f), true)
+                        .lens(CircleShape, raised = true, control = true)
                         .clickable(onClick = onDismiss),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
@@ -2876,7 +2806,7 @@ private fun CustomColorDialog(
                     Modifier
                         .weight(1f)
                         .height(44.dp)
-                        .lens(CircleShape, BrewColors.Lime, true)
+                        .lens(CircleShape, BrewColors.Lime, true, control = true)
                         .clickable(onClick = onConfirm),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
@@ -2892,16 +2822,11 @@ private fun CustomColorDialog(
 private fun ColorSliderRow(label: String, value: Float, min: Float, max: Float, onChange: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = iosText(11f), color = BrewColors.Muted, modifier = Modifier.width(44.dp))
-        Slider(
+        GlassSlider(
             value = value,
             onValueChange = onChange,
             valueRange = min..max,
-            modifier = Modifier.weight(1f),
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = BrewColors.Lime,
-                inactiveTrackColor = BrewColors.Line
-            )
+            modifier = Modifier.weight(1f)
         )
     }
 }
@@ -2912,8 +2837,8 @@ private fun CoverKindIcon(kind: String, selected: Boolean) {
     when (kind) {
         "ILLUSTRATION" -> SparkIcon(Modifier.size(16.dp), color)
         "IMPORTED" -> PhotoImportIcon(Modifier.size(16.dp), color)
-        "CUP" -> CupIcon(Modifier.size(16.dp), color)
-        else -> BeanIcon(Modifier.size(16.dp), color)
+        "CUP" -> AppSymbol(Symbol.Cup, Modifier.size(16.dp), color)
+        else -> AppSymbol(Symbol.Leaf, Modifier.size(16.dp), color)
     }
 }
 
@@ -2935,11 +2860,10 @@ private fun IosAlert(
     dismiss: String? = null,
     onDismissAction: (() -> Unit)? = null
 ) {
-    Dialog(onDismissRequest = { onDismissAction?.invoke() ?: onConfirm() }) {
+    GlassDialog(onDismissRequest = { onDismissAction?.invoke() ?: onConfirm() }) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .frostPanel(28.dp, BrewColors.Card.copy(alpha = 1f))
                 .padding(20.dp)
         ) {
             Text(title, style = iosText(18f, FontWeight.SemiBold), color = BrewColors.Ink)
@@ -2950,7 +2874,7 @@ private fun IosAlert(
                 Modifier
                     .fillMaxWidth()
                     .height(46.dp)
-                    .lens(CircleShape, if (dismiss == null) BrewColors.PaperSoft else BrewColors.Lime, true)
+                    .lens(CircleShape, if (dismiss == null) BrewColors.PaperSoft else BrewColors.Lime, true, control = true)
                     .clickable(onClick = onConfirm),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
@@ -2967,7 +2891,7 @@ private fun IosAlert(
                     Modifier
                         .fillMaxWidth()
                         .height(46.dp)
-                        .lens(CircleShape, BrewColors.PaperSoft.copy(alpha = .59f), true)
+                        .lens(CircleShape, raised = true, control = true)
                         .clickable(onClick = onDismissAction),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
@@ -2976,19 +2900,6 @@ private fun IosAlert(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SheetHandle() {
-    Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .width(38.dp)
-                .height(4.dp)
-                .clip(CircleShape)
-                .background(BrewColors.Line)
-        )
     }
 }
 
@@ -3010,7 +2921,7 @@ private fun SheetHeader(title: String, onDone: () -> Unit) {
             Modifier
                 .align(Alignment.CenterEnd)
                 .height(34.dp)
-                .lens(CircleShape, BrewColors.Card, true)
+                .lens(CircleShape, BrewColors.Card, true, control = true)
                 .clickable(onClick = onDone)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically

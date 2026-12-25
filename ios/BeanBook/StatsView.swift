@@ -88,14 +88,14 @@ struct StatsView: View {
             runDebugBottomScrollIfNeeded(proxy)
         }) {
             VStack(alignment: .leading, spacing: 15) {
-                HStack { header; Spacer(); RoundIconButton(systemName: "slider.horizontal.3", accessibilityLabel: "设置与数据", action: onOpenSettings) }
-                chips
-                hero
-                activity
+                HStack { header; Spacer(); RoundIconButton(systemName: "slider.horizontal.3", accessibilityLabel: "设置与数据", action: onOpenSettings) }.floatIn(0, lift: 12)
+                chips.floatIn(1)
+                hero.floatIn(2)
+                activity.floatIn(3)
                 SectionHeading(title: "风味指纹", overline: "TASTE PROFILE")
-                flavorCard
+                flavorCard.floatIn(4)
                 SectionHeading(title: "喝得最多的豆", overline: "MOST BREWED")
-                beanRankCard
+                beanRankCard.floatIn(5)
                 SectionHeading(title: "烘焙光谱", overline: "ROAST SPECTRUM")
                 roastCard
                 SectionHeading(title: "常驻材料", overline: "OFTEN POURED")
@@ -139,6 +139,7 @@ struct StatsView: View {
                 ZStack {
                     Circle().stroke(C.ink.opacity(0.08),lineWidth:10)
                     Circle().trim(from:0,to:average/5).stroke(C.lime,style:.init(lineWidth:10,lineCap:.round)).rotationEffect(.degrees(-90))
+                        .artworkLight(C.lime)
                     VStack(spacing:3) {
                         Text(average == 0 ? "—" : String(format:"%.1f",average)).font(.mono(29,weight:.semibold)).foregroundStyle(C.ink)
                         Text("平均评分").font(.system(size:11)).foregroundStyle(C.inkSoft)
@@ -174,17 +175,18 @@ struct StatsView: View {
                 HStack(alignment: .bottom, spacing: 7) {
                     ForEach(days.indices, id: \.self) { index in
                         VStack(spacing: 4) {
-                            Text(counts[index] == 0 ? "·" : "\(counts[index])")
+                        Text(counts[index] == 0 ? "·" : "\(counts[index])")
                                 .font(.mono(8))
                                 .foregroundStyle(counts[index] == 0 ? C.mutedLight : C.inkSoft)
                             ZStack(alignment: .bottom) {
                                 Capsule().fill(C.paperSoft).frame(width: 25, height: 77)
-                                Capsule()
-                                    .fill((counts[index] == 0 ? C.line : (calendar.isDateInToday(days[index]) ? C.ink : C.lime)).gradient)
-                                    .frame(
-                                        width: 25,
-                                        height: counts[index] == 0 ? CGFloat(5) : CGFloat(8) + CGFloat(counts[index]) / CGFloat(maxCount) * 69
-                                    )
+                                if counts[index] > 0 {
+                                    let barColor = calendar.isDateInToday(days[index]) ? C.ink : C.lime
+                                    Capsule()
+                                        .fill(barColor.gradient)
+                                        .artworkLight(barColor)
+                                        .frame(width: 25, height: CGFloat(8) + CGFloat(counts[index]) / CGFloat(maxCount) * 69)
+                                }
                             }
                             Text(calendar.isDateInToday(days[index]) ? "今" : shortWeekday(days[index]))
                                 .font(.system(size: 9))
@@ -204,9 +206,6 @@ struct StatsView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("这一阵的味道").font(.system(size: 16, weight: .medium)).foregroundStyle(C.ink)
-                        Text(scoped.isEmpty ? "有记录后，会慢慢长成你的口味轮廓。" : "参考豆子、材料和比例，不评判好坏。")
-                            .font(.system(size: 11))
-                            .foregroundStyle(C.muted)
                     }
                     Spacer()
                     Text("5 分制").font(.mono(8)).foregroundStyle(C.mutedLight)
@@ -312,9 +311,6 @@ struct StatsView: View {
                             Text("最常出现的是 \(ingredientRanks[0].name)")
                                 .font(.system(size: 15, weight: .medium))
                                 .foregroundStyle(C.ink)
-                            Text("按出现的杯数排序，不是克数。")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(C.muted)
                         }
                         Spacer()
                         Text("\(ingredientRanks[0].count) 次")
@@ -340,7 +336,7 @@ struct StatsView: View {
     private var inventory: some View {
         let total = store.data.beans.reduce(0) { $0 + $1.totalGrams }
         let remaining = store.data.totalRemaining
-        let peak = store.data.beans.filter { $0.status == .peak }.count
+        let peak = store.data.beans.filter { $0.status == .active }.count
         return BrewCard {
             VStack(alignment: .leading, spacing: 11) {
                 HStack {
@@ -354,7 +350,7 @@ struct StatsView: View {
                     }
                     Spacer()
                     TagPill(
-                        title: peak == 0 ? "暂无最佳赏味" : "\(peak) 支正当时",
+                        title: peak == 0 ? "暂无冲煮中的豆子" : "\(peak) 支冲煮中",
                         background: C.limeSoft,
                         foreground: C.forest,
                         dot: C.lime
@@ -384,17 +380,12 @@ struct StatsView: View {
     }
 
     private var footer: some View {
-        VStack(spacing: 5) {
-            Text(scoped.isEmpty ? "从第一杯开始，慢慢有自己的答案。" : "本月 \(monthCount) 杯 · 数据只留在这台设备上")
-                .font(.system(size: 11))
-                .foregroundStyle(C.muted)
-                .multilineTextAlignment(.center)
-            Text("DRINK SLOWLY · NOTICE MORE")
-                .font(.mono(8))
-                .foregroundStyle(C.mutedLight)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
+        Text(scoped.isEmpty ? "从第一杯开始，慢慢有自己的答案。" : "本月 \(monthCount) 杯")
+            .font(.system(size: 11))
+            .foregroundStyle(C.muted)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
     }
 
     /// 统计页最底部的设置入口（1.2 新增：AI API / 黑暗模式 / 数据备份 / 关于）。

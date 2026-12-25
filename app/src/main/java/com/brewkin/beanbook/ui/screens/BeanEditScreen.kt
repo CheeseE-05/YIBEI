@@ -1,5 +1,8 @@
 package com.brewkin.beanbook.ui.screens
 
+import com.brewkin.beanbook.ui.components.GlassTextButton
+
+import com.brewkin.beanbook.ui.components.GlassDateDialog
 import com.brewkin.beanbook.ui.components.GlassSegments
 import android.graphics.Bitmap
 import android.net.Uri
@@ -30,13 +33,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,18 +48,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.brewkin.beanbook.ui.components.frostPanel
+import com.brewkin.beanbook.ui.components.floatIn
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.rememberAsyncImagePainter
+import coil.compose.AsyncImage
 import com.brewkin.beanbook.cutout.BackgroundRemover
-import com.brewkin.beanbook.data.Bean
+import com.brewkin.beanbook.data.*
 import com.brewkin.beanbook.data.ImageUtils
 import com.brewkin.beanbook.data.IngredientKind
 import com.brewkin.beanbook.data.Roast
@@ -84,6 +87,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.brewkin.beanbook.ui.components.readingWindow
+import com.brewkin.beanbook.ui.components.rememberFormScroll
+import com.brewkin.beanbook.ui.components.actionClearance
 import com.brewkin.beanbook.ui.components.lens
 import java.io.File
 import java.time.Instant
@@ -112,7 +117,7 @@ fun BeanEditScreen(
     var region by rememberSaveable(existing?.id) { mutableStateOf(existing?.region.orEmpty()) }
     var process by rememberSaveable(existing?.id) { mutableStateOf(existing?.process ?: "水洗") }
     var roastName by rememberSaveable(existing?.id) { mutableStateOf((existing?.roast ?: Roast.MEDIUM).name) }
-    var storageName by rememberSaveable(existing?.id) { mutableStateOf((existing?.storage ?: Storage.ROOM).name) }
+    val phase = rememberPhase(existing)
     var totalText by rememberSaveable(existing?.id) { mutableStateOf(plainNumber(existing?.totalGrams ?: 150.0)) }
     var remainingText by rememberSaveable(existing?.id) { mutableStateOf(plainNumber(existing?.remainingGrams ?: (existing?.totalGrams ?: 150.0))) }
     var roastDate by rememberSaveable(existing?.id) { mutableStateOf(existing?.roastDate ?: System.currentTimeMillis()) }
@@ -128,10 +133,6 @@ fun BeanEditScreen(
     var formError by remember { mutableStateOf<String?>(null) }
     var cutoutMessage by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-
-    val dateState = rememberDatePickerState(
-        initialSelectedDateMillis = roastDate.toLocalDateAtStartUtc()
-    )
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null) {
@@ -177,11 +178,12 @@ fun BeanEditScreen(
             .background(BrewColors.Paper)
     ) {
         LazyColumn(
+            state = rememberFormScroll(),
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
                 .readingWindow(hasActions = true),
-            contentPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 28.dp + actionClearance()),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item {
@@ -217,7 +219,7 @@ fun BeanEditScreen(
                 )
             }
             item {
-                SurfaceCard(Modifier.fillMaxWidth()) {
+                SurfaceCard(Modifier.fillMaxWidth().floatIn(1)) {
                     Column(Modifier.padding(18.dp)) {
                         SectionHeading(title = "豆子档案", overline = "01 · BEAN")
                         Spacer(Modifier.height(14.dp))
@@ -254,26 +256,25 @@ fun BeanEditScreen(
                         Spacer(Modifier.height(14.dp))
                         FieldLabel("处理法")
                         Spacer(Modifier.height(7.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf("水洗", "日晒", "蜜处理", "湿刨", "厌氧").forEach {
-                                SmallChoice(it, process == it, { process = it })
-                            }
-                        }
-                    }
-                }
-            }
-            item {
-                SurfaceCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(18.dp)) {
-                        SectionHeading(title = "烘焙与风味", overline = "02 · ROAST & FLAVOR")
+                        GlassSegments(listOf("水洗", "日晒", "蜜处理", "湿刨", "厌氧"), process, { it }) { process = it }
                         Spacer(Modifier.height(14.dp))
                         FieldLabel("烘焙度")
                         Spacer(Modifier.height(8.dp))
                         GlassSegments(Roast.entries, Roast.valueOf(roastName), { it.label }) { roastName = it.name }
-                        Spacer(Modifier.height(16.dp))
-                        FieldLabel("风味标签 · 最多 7 个")
-                        Spacer(Modifier.height(8.dp))
+                    }
+                }
+            }
+            item {
+                SurfaceCard(Modifier.fillMaxWidth().floatIn(2)) {
+                    Column(Modifier.padding(18.dp)) {
+                        SectionHeading(title = "风味标签 · 最多 7 个", overline = "02 · FLAVOR")
+                        Spacer(Modifier.height(14.dp))
+                        // The card samples its contents for rim light. Cache
+                        // only the chip grid, with space for the chip shadows.
                         androidx.compose.foundation.layout.FlowRow(
+                            modifier = Modifier.graphicsLayer {
+                                compositingStrategy = CompositingStrategy.Offscreen
+                            }.padding(4.dp),
                             horizontalArrangement = Arrangement.spacedBy(7.dp),
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
@@ -320,7 +321,7 @@ fun BeanEditScreen(
                 }
             }
             item {
-                SurfaceCard(Modifier.fillMaxWidth()) {
+                SurfaceCard(Modifier.fillMaxWidth().floatIn(3)) {
                     Column(Modifier.padding(18.dp)) {
                         SectionHeading(title = "克重与保存", overline = "03 · WEIGHT")
                         Spacer(Modifier.height(14.dp))
@@ -368,9 +369,7 @@ fun BeanEditScreen(
                             }
                         }
                         Spacer(Modifier.height(14.dp))
-                        FieldLabel("保存方式")
-                        Spacer(Modifier.height(8.dp))
-                        GlassSegments(Storage.entries, Storage.valueOf(storageName), { it.label }) { storageName = it.name }
+                        PhaseFields(phase, existing, roastDate, remainingText.toDoubleOrNull() ?: 0.0)
                         Spacer(Modifier.height(14.dp))
                         BrewTextField(
                             value = note,
@@ -435,7 +434,8 @@ fun BeanEditScreen(
                             formError = "总克重需要大于 0。"
                             return@PrimaryButton
                         }
-                        formError = null
+                        formError = phase.error(existing, roastDate)
+                        if (formError != null) return@PrimaryButton
                         saving = true
                         val remaining = (remainingText.toDoubleOrNull() ?: total).coerceIn(0.0, total.coerceAtLeast(0.0))
                         val bean = Bean(
@@ -451,13 +451,15 @@ fun BeanEditScreen(
                             remainingGrams = remaining,
                             roastDate = roastDate,
                             openedAt = existing?.openedAt ?: System.currentTimeMillis(),
-                            storage = Storage.valueOf(storageName),
+                            storage = existing?.storage ?: Storage.ROOM,
+                            phase = existing?.phase, frozenAt = existing?.frozenAt, thawedAt = existing?.thawedAt,
+                            pausedDays = existing?.pausedDays ?: 0,
                             imagePath = existing?.imagePath,
                             note = note.trim(),
                             createdAt = existing?.createdAt ?: System.currentTimeMillis(),
                             lastUsedAt = existing?.lastUsedAt ?: 0L
                         )
-                        onSave(bean, chosenImage)
+                        onSave(phase.applyTo(bean), chosenImage)
                     },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !saving
@@ -467,10 +469,14 @@ fun BeanEditScreen(
     }
 
     if (showDatePicker) {
-        DatePickerDialog(
+        val dateState = rememberDatePickerState(
+            initialSelectedDateMillis = roastDate.toLocalDateAtStartUtc()
+        )
+        GlassDateDialog(
+            state = dateState,
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = {
+                GlassTextButton(onClick = {
                     val millis = dateState.selectedDateMillis ?: roastDate
                     val localDate = Instant.ofEpochMilli(millis).atZone(java.time.ZoneOffset.UTC).toLocalDate()
                     roastDate = localDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -478,11 +484,9 @@ fun BeanEditScreen(
                 }) { Text("确定", color = BrewColors.Ink) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("取消", color = BrewColors.Muted) }
+                GlassTextButton(onClick = { showDatePicker = false }) { Text("取消", color = BrewColors.Muted) }
             },
-        ) {
-            DatePicker(state = dateState)
-        }
+        )
     }
 }
 
@@ -496,7 +500,7 @@ private fun PhotoSection(
     onPick: () -> Unit,
     onRetry: () -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().frostPanel(27.dp, BrewColors.Peach).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().floatIn(0, lift = 18f).frostPanel(27.dp, BrewColors.Peach).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -511,8 +515,8 @@ private fun PhotoSection(
                     contentScale = ContentScale.Fit
                 )
             } else if (existingImage != null) {
-                Image(
-                    painter = rememberAsyncImagePainter(existingImage),
+                AsyncImage(
+                    model = existingImage,
                     contentDescription = "已有的豆子照片",
                     modifier = Modifier.fillMaxSize().padding(18.dp),
                     contentScale = ContentScale.Fit
@@ -520,7 +524,7 @@ private fun PhotoSection(
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Box(Modifier.size(96.dp, 83.dp)) {
-                        Image(androidx.compose.ui.res.painterResource(com.brewkin.beanbook.R.drawable.beans_2), null, Modifier.fillMaxSize())
+                        AsyncImage(com.brewkin.beanbook.R.drawable.beans_2, null, Modifier.fillMaxSize())
                         Box(Modifier.align(Alignment.BottomEnd).size(34.dp).frostPanel(17.dp), contentAlignment = Alignment.Center) {
                             CameraIcon(Modifier.size(16.dp), BrewColors.Ink)
                         }
