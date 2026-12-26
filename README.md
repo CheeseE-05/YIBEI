@@ -1,103 +1,65 @@
-# 忆杯手记 · YIBEI 2.0
+<p align="center">
+  <img src="assets/readme/icon.png" width="88" alt="忆杯手记图标">
+</p>
 
-把常做的配方放进菜单，每次制作只记录今天这一杯。你可以把牛奶从 150 g 换成 130 g，换一支豆子，再给拿铁拉一片叶子。下次点开菜单，原配方还在。菜单、豆仓、调配、拉花和日历均可离线使用。
+<h1 align="center">忆杯手记 · YIBEI</h1>
 
-[Android · arm64 APK](https://github.com/CheeseE-05/YIBEI/releases/download/v2.0/Yibei-2.0-arm64-test.apk) · [iOS · 未签名 IPA](https://github.com/CheeseE-05/YIBEI/releases/download/v2.0/BeanBook-2.0-unsigned.ipa) · [双端源码包](https://github.com/CheeseE-05/YIBEI/releases/download/v2.0/Yibei-2.0-source.zip) · [SHA-256 校验值](https://github.com/CheeseE-05/YIBEI/releases/download/v2.0/SHA256SUMS.txt)
+<p align="center">管理咖啡豆、收藏配方、记录每一次冲煮。支持 Android 和 iOS，可离线使用。</p>
 
-升级前先在「设置与数据」导出备份。Android 测试包使用调试签名，签名与已装版本不同时无法直接覆盖。iOS 包需要自行签名才能安装。
+<p align="center">
+  <a href="https://github.com/CheeseE-05/YIBEI/releases/latest">下载应用</a> ·
+  <a href="docs/RELEASE-2.0.md">2.0 更新日志</a> ·
+  <a href="https://github.com/CheeseE-05/YIBEI/issues">问题反馈</a>
+</p>
 
-![忆杯 2.0 的双栏菜单和选杯界面，左侧为 Android 真机，右侧为 iOS 模拟器](assets/readme/paired-menu.jpg)
+![忆杯手记：豆仓、配方菜单、手动拉花与随杯卡工作室](assets/readme/preview.jpg)
 
-**Android 60 · iOS 19**　菜单和「调一杯」都采用双栏。想换一支豆子或少加一点奶，点橙色杯标；想以后每次都按新做法冲煮，在菜单右上角点「更多 → 管理菜单」。[查看版本变化与真机测试](docs/RELEASE-2.0.md#v2-release)
+## 功能特性
 
-在底栏、筛选栏、杯型和拉花工具上按住横滑，松手切换。点分层可以拖动克数，拉花时可以拖动流量。在随杯卡的「设计」中横滑主题色到最右端，点彩色圆点可分别调节色相、饱和度和明度。
+- **豆仓管理**：记录产地、处理法、烘焙日期和风味，跟踪养豆、开袋与冷冻状态。冷冻豆支持按袋管理库存，冷冻期间暂停计算豆龄。
+- **配方菜单**：保存饮品的杯型、容量、用豆量和各层配料。在「调一杯」中选用配方，单次调整不影响菜单。
+- **冲煮手记**：通过周历和月历回顾每天的饮品与用豆量，按时间段查看冲煮杯数、常用咖啡豆和风味偏好。
+- **手动拉花**：调节奶流，在杯面上铺奶、切纹，用拉花针修饰细节。制作时可沿用配方中的图案或重新绘制。
+- **随杯卡**：将配方、风味描述和饮品图片排成卡片，自定义版式与配色，导出用于分享的图片或 A6 打印稿。
 
-![今天、豆仓、常备菜单和冲煮统计](assets/readme/overview.jpg)
+<details>
+<summary>查看更多界面</summary>
 
-## 做第一杯
+![今天、豆仓、菜单与冲煮统计](assets/readme/overview.jpg)
+![Android 和 iOS 的菜单与调一杯](assets/readme/paired-menu.jpg)
+![咖啡记录与用豆日历](assets/readme/journal.jpg)
+![随杯卡的模板、封面和配色](assets/readme/studio.jpg)
 
-点橙色杯标，选择配方。确认记录成功后，棉纸小票上会出现这杯饮品、名称、净重、层数和制作时间。盖章后杯子移入详情页，轻点即可提前结束。仅保存菜单、编辑配方和查看历史不会重复播放。开启 iOS「减弱动态效果」或关闭 Android 动画可直接进入详情。
+</details>
 
-![选择配方、调配、盖章与进入详情](assets/readme/brew-motion.jpg)
+## 下载安装
 
-| 你想做什么 | 从这里开始 | 保存后 |
+| 平台 | 系统要求 | 安装包 |
 | --- | --- | --- |
-| 先记配方 | 菜单 → 新增菜单 | 保存杯型、容量、原料、豆种、每杯克数和拉花，不扣豆，也不计杯数 |
-| 照着做一杯 | 橙色杯标 → 选一款，或在菜单点「制作」 | 点「记录」再确认。只更新本次咖啡记录、关联的用豆记录和库存 |
-| 边做边创建配方 | 橙色杯标 → 自由创作 | 「记录并加入菜单」同时创建配方和记录，只扣一次豆 |
-| 修改常备配方 | 菜单 → 更多 → 管理菜单 | 编辑或移除配方，保留历史记录和库存 |
+| Android | Android 8.0 及以上，ARM64 | [下载 APK](https://github.com/CheeseE-05/YIBEI/releases/download/v2.0/YIBEI-2.0.apk) |
+| iOS | iOS 17 及以上 | [下载 IPA](https://github.com/CheeseE-05/YIBEI/releases/download/v2.0/YIBEI-2.0.ipa)（需自行签名） |
 
-菜单用固定卡片展示，支持按本月新增和高分筛选。制作时点「重选」可换配方，点中间的杯名调整杯型与容量。杯下的分层标签可以修改原料克重或删除该层。豆名和右侧的克数分别设置，确认前会显示本次扣库量。
+升级前请先在「设置与数据」中导出备份。Android 安装包使用调试签名，只有签名一致时才能覆盖安装。
 
-![选择配方、微调参数、切换杯型和调整克重](assets/readme/maker.jpg)
+## 数据与隐私
 
-## 手动拉花
+无需注册账号。豆仓、配方、冲煮记录和照片保存在本机，可离线使用。更换设备时可通过备份文件迁移数据，也可以单独导出或导入一份配方。
 
-在新增菜单或制作时选择**陶瓷拿铁杯**，加一层**奶泡**，点原料旁的「手动拉花」。直接沿用配方时无需打开画板。
+随杯卡的 AI 文案、插画和图片理解功能均为可选项。启用这些功能需要自行配置服务，使用时会向所选服务发送相关文字或图片。
 
-1. 点「叶形示范」看一次铺奶和收尾。选「低位铺奶」，在杯面上缓慢左右摆动，逐渐缩小幅度。
-2. 切换「高位切纹」穿过叶心，或一只手按住「抬高」，另一只手继续倒奶。用「拉花针」修整细节，滑动调节流量。
-3. 点「完成」回到调配页。可撤销、重新拉花或恢复默认图案。制作时重新画的图案只留在这一杯里。
+## 从源码构建
 
-![手动拉花与流量控制](assets/readme/latte-art.jpg)
+[下载 2.0 源码](https://github.com/CheeseE-05/YIBEI/releases/download/v2.0/YIBEI-2.0-source.zip) 或克隆本仓库。
 
-## 豆仓与分包
-
-点击豆子查看档案，在状态区切换「养豆中」「冲煮中」「冷冻中」。开袋冲煮日、开始冷冻日默认取切换当天，也可手动选择。豆龄从烘焙日开始计算，冷冻期间暂停，解冻后继续；多次冷冻会累计扣除暂停的天数。
-
-冷冻时按每袋克数自动分装。例如，116 g 豆子按 18 g 一袋可分成 6 整袋和 8 g 尾袋。制作时用 15 g 扣 18 g，用 20 g 扣 36 g；最后一袋按实际剩余量扣减。记录保留实际用量、当时的分包规格和扣库量。库存不足时请减少克数或更换豆子。
-
-![豆仓、切换状态、设置日期和分包预览](assets/readme/freezer.jpg)
-
-## 底栏与日历
-
-轻点图标切页，也可以在左侧四个图标之间拖动滑块。长按展开快捷菜单。
-
-| 位置 | 长按操作 |
-| --- | --- |
-| 今天 | 查看咖啡记录、查看豆子记录 |
-| 豆仓 | 新增豆子、切换豆子状态 |
-| 菜单 | 新增菜单、管理菜单 |
-| 统计 | 设置 |
-| 橙色杯标 | 轻点进入调一杯，无长按菜单 |
-
-![长按四个图标查看快捷菜单](assets/readme/shortcuts.jpg)
-
-日历右上角可切换周、月，两侧箭头翻页。选择带圆点的日期，「豆子记录」每次用豆显示一行，左边是豆名，右边是实际用量。冷冻豆按袋扣库，列表仍显示这杯用了多少克。「咖啡记录」显示杯图、饮品名、配料和制作时间。点击任一记录可查看详情。
-
-![咖啡记录、双端豆子记录和冲煮统计](assets/readme/journal.jpg)
-
-## 杯型与容量
-
-高球杯和郁金香杯展示分层，陶瓷拿铁杯从杯口展示液面。容量按原料总克重计算，可选 180、250、350、420、500、600 g 或自定义 30 至 2000 g。换杯保留各层克重和顺序，不能选小于当前净重的容量。
-
-横滑原料盘，按住原料倒入，松手停止，满杯自动停。Android 也支持轻点定量加入。杯旁可撤销、搅拌、恢复分层和清空。
-
-![三种杯型与容量选择](assets/readme/glasses.jpg)
-
-## 随杯卡与数据
-
-点菜单卡片上的随杯卡图标或从详情进入工作室。选择棉纸、黑卡或留白，再选社交尺寸或 A6 打印。点「设计」调整方向、模板、主题色、封面和文字，点「布局」拖动或隐藏元素。棉纸版会为部分饮品匹配插画；选用杯图时，手动拉花优先展示。也可导入图片或使用 AI 插画和文案。
-
-右上角保存到配方，右下角橙色分享按钮可以导出到相册或分享与打印。A6 竖版 PNG 为 1240 × 1748 像素，横版为 1748 × 1240 像素，均写入 300 dpi。
-
-![随杯卡工作室、设计、封面与调色](assets/readme/studio.jpg)
-
-长按统计进入「设置与数据」，可切换外观、导出备份、合并导入、覆盖恢复或导入单份配方。点右上角「显示说明」查看备份、AI 和隐私说明，再点「隐藏说明」收起。输入校验、测试结果和覆盖确认始终可见。旧版数据首次升级会从历史记录生成独立的菜单副本。AI 文案、插画与图片理解需自行配置服务。
-
-![深浅色模式与设置](assets/readme/appearance.jpg)
-
-## 构建
-
-| 平台 | 版本 | 工程与工具 |
+| 平台 | 开发环境 | 构建方式 |
 | --- | --- | --- |
-| Android | 2.0 · 60 | 根目录 Gradle 工程，Kotlin / Compose，JDK 17、Android SDK 37、Build Tools 37.0.0 |
-| iOS | 2.0 · 19 | `ios/BeanBook.xcodeproj`，SwiftUI + UIKit，最低 iOS 17，使用 Xcode 26 或更新版本构建 |
+| Android | JDK 17、Android SDK 37、Build Tools 37.0.0 | 在仓库根目录运行 `./gradlew :app:assembleDebug` |
+| iOS | macOS、Xcode 26 或更高版本 | 打开 [BeanBook.xcodeproj](ios/BeanBook.xcodeproj)，选择 `BeanBook` 运行。详见 [iOS 构建指南](ios/README-IOS.md) |
 
-Android 在根目录运行 `./gradlew :app:assembleDebug`，发布构建运行 `./gradlew :app:assembleRelease`。Release 仅支持 arm64-v8a，未配置 `keystore.properties` 时使用调试签名。正式更新需要与原应用相符的签名。内置本地抠图模型位于 `app/src/main/assets/u2netp.onnx`。
+Android 发布构建请运行 `./gradlew :app:assembleRelease`。完成 iOS 设备构建和 IPA 打包后，可运行 `bash tools/package-release.sh` 生成安装包、源码包和校验清单。
 
-iOS 详见 [iOS 构建与签名](ios/README-IOS.md)。应用标识为 `com.brewkin.beanbook` 和 `com.brewkin.beanbook.ios`。运行 `bash tools/package-github.sh` 可将双端源码、预览图和构建脚本打包至 `dist/yibei2.0-github.zip`。
+## 反馈与支持
 
-[版本说明](docs/RELEASE-2.0.md) · [第三方声明](THIRD_PARTY_NOTICES.txt)
+欢迎在 [GitHub Issues](https://github.com/CheeseE-05/YIBEI/issues) 提交问题或功能建议。报告问题时，请附上系统版本、复现步骤和预期结果。
 
-开发者 **芝士鸡cheeseE** · [B 站主页](https://space.bilibili.com/397554088)
+[开发者 · 芝士鸡cheeseE](https://space.bilibili.com/397554088) · [第三方声明](THIRD_PARTY_NOTICES.txt)

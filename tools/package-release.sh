@@ -1,19 +1,6 @@
 #!/usr/bin/env bash
-# 忆杯手记（BeanBook）双端发行打包脚本 —— 2.0
-#
-# 把已经构建好的 iOS 未签名 IPA + Android 已签名 APK 统一复制/重命名到 dist/，
-# 生成源码包 BeanBook-source-v<ver>.zip 与 dist/SHA256.txt 校验清单。
-#
-# 用法：
-#   bash tools/package-release.sh               # 使用默认版本号 2.0
-#   bash tools/package-release.sh --version 2.0
-#
-# 前置条件（脚本只接收已构建产物，不负责编译）：
-#   iOS:     bash ios/scripts/build-device-unsigned.sh && bash ios/scripts/package-ipa.sh
-#            → dist/BeanBook-<ver>-unsigned.ipa
-#   Android: ./gradlew :app:assembleRelease
-#            → app/build/outputs/apk/release/app-release.apk
-#
+# 从 Android Release 构建和 iOS 未签名设备包生成 GitHub Release 附件。
+# 在项目根目录执行 bash tools/package-release.sh [--version 2.0]。
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -23,11 +10,13 @@ if [[ "${1:-}" == "--version" && -n "${2:-}" ]]; then
   VER="$2"
 fi
 
+[[ "$VER" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "无效版本号：$VER" >&2; exit 1; }
 SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}"
 BUILD_TOOLS="$SDK/build-tools/37.0.0"
 APK_SRC="app/build/outputs/apk/release/app-release.apk"
 IPA_SRC="dist/BeanBook-${VER}-unsigned.ipa"
 DIST="$ROOT/dist"
+OUT="$DIST/YIBEI-$VER"
 
 fail() { echo "❌ $*" >&2; exit 1; }
 ok()   { echo "✅ $*"; }
@@ -51,59 +40,23 @@ if [ -x "$BUILD_TOOLS/apksigner" ]; then
   ok "APK 签名校验通过"
 fi
 
-cp -f "$APK_SRC" "$DIST/BeanBook-v${VER}-arm64.apk"
-cp -f "$APK_SRC" "$DIST/忆杯手记-v${VER}-arm64.apk"
-ok "Android APK → dist/BeanBook-v${VER}-arm64.apk / 忆杯手记-v${VER}-arm64.apk"
-
-# ---------- 2. iOS IPA：版本校验 + SHA 文件 ----------
+# Validate the unmodified device archive before copying either installer.
 IPA_INFO="$(mktemp)"
-unzip -p "$IPA_SRC" Payload/BeanBook.app/Info.plist > "$IPA_INFO" 2>/dev/null \
-  || fail "IPA 结构异常：缺少 Payload/BeanBook.app/Info.plist"
-IPA_VER="$(plutil -extract CFBundleShortVersionString raw "$IPA_INFO" 2>/dev/null || true)"
-IPA_BUILD="$(plutil -extract CFBundleVersion raw "$IPA_INFO" 2>/dev/null || true)"
-[ "$IPA_VER" = "$VER" ] || fail "IPA 版本号是 ${IPA_VER:-?}，期望 ${VER}"
-sha256sum -b "$IPA_SRC" | awk '{print $1}' > /dev/null 2>&1 || true
-if command -v shasum >/dev/null 2>&1; then
-  (cd "$DIST" && shasum -a 256 "$(basename "$IPA_SRC")" > "$(basename "$IPA_SRC").sha256")
-else
-  (cd "$DIST" && sha256sum "$(basename "$IPA_SRC")" > "$(basename "$IPA_SRC").sha256")
-fi
-rm -f "$IPA_INFO"
-ok "iOS IPA v${IPA_VER} (build ${IPA_BUILD}) → ${IPA_SRC}"
+trap 'rm -f "$IPA_INFO"' EXIT
+unzip -p "$IPA_SRC" Payload/BeanBook.app/Info.plist > "$IPA_INFO" || fail "无法读取 IPA 信息"
+IPA_VER="$(plutil -extract CFBundleShortVersionString raw -o - "$IPA_INFO")"
+[ "$IPA_VER" = "$VER" ] || fail "IPA 版本与发布版本不匹配"
 
-# ---------- 3. 源码包 ----------
-ZIP_OUT="$DIST/BeanBook-source-v${VER}.zip"
-echo "==> 生成源码包 $ZIP_OUT"
-bash tools/package-github.sh "$ZIP_OUT"
-ok "源码包 → $ZIP_OUT"
-
-# ---------- 4. SHA256 清单 ----------
-SHA_TXT="$DIST/SHA256.txt"
-: > "$SHA_TXT"
-add_line() { # $1=file  $2=display name
-  local f="$1" name="$2"
-  [ -f "$f" ] || return 0
-  local sha size
-  if command -v shasum >/dev/null 2>&1; then sha="$(shasum -a 256 "$f" | awk '{print $1}')"; else sha="$(sha256sum "$f" | awk '{print $1}')"; fi
-  size="$(wc -c < "$f" | tr -d ' ')"
-  printf '%s  %s  (%s bytes)\n' "$sha" "$name" "$size" >> "$SHA_TXT"
-}
-add_line "$DIST/BeanBook-v${VER}-arm64.apk" "BeanBook-v${VER}-arm64.apk"
-add_line "$DIST/忆杯手记-v${VER}-arm64.apk" "忆杯手记-v${VER}-arm64.apk"
-add_line "$IPA_SRC" "BeanBook-${VER}-unsigned.ipa"
-add_line "$ZIP_OUT" "BeanBook-source-v${VER}.zip"
-
-# IPA 中文名别名（同一文件）
-cp -f "$IPA_SRC" "$DIST/忆杯手记-${VER}-unsigned.ipa"
-cp -f "$IPA_SRC.sha256" "$DIST/忆杯手记-${VER}-unsigned.ipa.sha256" 2>/dev/null || true
-if command -v shasum >/dev/null 2>&1; then
-  (cd "$DIST" && shasum -a 256 "忆杯手记-${VER}-unsigned.ipa" > "忆杯手记-${VER}-unsigned.ipa.sha256")
-fi
-add_line "$DIST/忆杯手记-${VER}-unsigned.ipa" "忆杯手记-${VER}-unsigned.ipa"
-
-echo
-echo "===== 发行产物列表 ====="
-ls -lh "$DIST"/BeanBook-v"${VER}"-arm64.apk "$DIST"/忆杯手记-v"${VER}"-arm64.apk "$IPA_SRC" "$DIST"/忆杯手记-"${VER}"-unsigned.ipa "$ZIP_OUT" "$SHA_TXT"
-echo
-cat "$SHA_TXT"
-ok "打包完成：2.0 双端发行产物已就绪"
+cp -f "$APK_SRC" "$OUT.apk"
+cp -f "$IPA_SRC" "$OUT.ipa"
+bash tools/package-github.sh "$OUT-source.zip"
+(
+  cd "$DIST"
+  files=("YIBEI-$VER.apk" "YIBEI-$VER.ipa" "YIBEI-$VER-source.zip")
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "${files[@]}" > SHA256SUMS.txt
+  else
+    sha256sum "${files[@]}" > SHA256SUMS.txt
+  fi
+)
+ok "发布文件已生成：$DIST"

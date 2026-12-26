@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ "${1:-}" == "--out" ]]; then shift; fi
-python3 - "${1:-dist/yibei2.0-github.zip}" <<'PYTHON'
+python3 - "${1:-dist/YIBEI-2.0-source.zip}" <<'PYTHON'
 from pathlib import Path
 import sys, zipfile
 out = Path(sys.argv[1]).resolve()
@@ -15,7 +15,6 @@ sources = ['app/src', 'gradle', 'ios/BeanBook', 'ios/BeanBook.xcodeproj',
 files = [Path(name) for name in ['README.md', '.gitignore', 'THIRD_PARTY_NOTICES.txt',
     'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat',
     'app/build.gradle.kts', 'ios/.gitignore', 'ios/README-IOS.md', 'docs/RELEASE-2.0.md',
-    'docs/performance/scroll-54.csv', 'docs/performance/device-60.csv',
     'tools/measure-scroll.py', 'tools/package-github.sh', 'tools/package-release.sh']]
 if Path('app/proguard-rules.pro').is_file():
     files.append(Path('app/proguard-rules.pro'))
@@ -29,6 +28,6 @@ with zipfile.ZipFile(out, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
             continue
         if path.suffix.lower() in {'.jks','.keystore','.p12','.mobileprovision','.log','.apk','.ipa','.zip','.pem','.key'}:
             continue
-        archive.write(path, 'yibei2.0/' + path.as_posix())
+        archive.write(path, 'YIBEI-2.0/' + path.as_posix())
 print(out)
 PYTHON
